@@ -5,13 +5,13 @@ const $=s=>document.querySelector(s),app=$('#app'),E=s=>String(s??'').replace(/[
 const ls=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem('fmo-'+k));v===null?localStorage.removeItem('fmo-'+k):localStorage.setItem('fmo-'+k,JSON.stringify(v))}catch{return null}};
 const LET='ABCDEFGHJKMNPQRSTUVWXYZ',newId=n=>[...crypto.getRandomValues(new Uint8Array(n))].map(b=>LET[b%LET.length]).join('');
 // Goes up with every update. A page that hears from a newer one reloads itself once.
-const VER=6,update=v=>{try{if(!(v>VER)||typing()||sessionStorage.getItem('fmo-up')==v)return;sessionStorage.setItem('fmo-up',v);const u=new URL(location.href);u.searchParams.set('v',v);location.replace(u)}catch{}};
+const VER=7,BOOT=Date.now(),update=v=>{try{if(!(v>VER)||typing()||sessionStorage.getItem('fmo-up')==v)return;sessionStorage.setItem('fmo-up',v);const u=new URL(location.href);u.searchParams.set('v',v);location.replace(u)}catch{}};
 const MAX=14,MIN=3,ADMIN=document.body.dataset.role=='admin',ME=ADMIN?'admin':'me';
 let myId=ls('id');   // admin and player pages keep separate notes, so one phone can do both
 if(!myId){myId=newId(12);ls('id',myId)}
 let me=ls(ME),G=null,net=null,online=0,heard=0,voice=false,ac,sure=0;
 let act=ls('act')||{};   // this player's latest vote
-let edit='',missed=false,tab='main',lie=ls('lie')||{},notes=ls('notes')||{};   // private to this phone
+let shown='',held=0,waiting=false,edit='',missed=false,tab='main',lie=ls('lie')||{},notes=ls('notes')||{};   // private to this phone
 let got=null,rev=0,show=false,readGid=ls('read');   // a player's phone: the last message, and which game's card was read
 const hashCode_=()=>location.hash.slice(1).toUpperCase().replace(/[^A-Z]/g,'').slice(0,5);
 
@@ -35,10 +35,10 @@ const cards=()=>G.S?Object.fromEntries(G.S.ids.map((id,s)=>{if(!been('cards'))re
  if(been('odd',s))Object.assign(c,{odd:o[0].replace('{r}',k.room),q:o[1],...(imp?{lies:o[3]}:{why:o[2]})});
  if(been('know')||been('talk'))c.s=k.s.replace(/^Lie you could tell: “(.*)”$/,'$1');
  return [id,c]})):{};
-const packet=()=>({ver:VER,pl:{names:G.players.map(p=>p.name),ms:G.players.map(p=>p.m)},rev:G.rev,gid:G.gid,in:G.players.map(p=>p.id),full:G.players.length>=MAX,on:!!G.S,over:!!G.S&&['who','score'].includes(G.S.st[G.S.i][0]),v:ballot(),now:G.S?G.S.st[G.S.i]:null,clues:G.S?seen():[],sus:G.S?{names:G.S.names,ms:G.S.ms,tags:G.S.z.T.map(t=>TAG.map((x,i)=>x[t[i]])),victim:CASES[G.S.c].v}:null,c:cards()});
+const packet=()=>({ver:VER,boot:BOOT,pl:{names:G.players.map(p=>p.name),ms:G.players.map(p=>p.m)},rev:G.rev,gid:G.gid,in:G.players.map(p=>p.id),full:G.players.length>=MAX,on:!!G.S,over:!!G.S&&['who','score'].includes(G.S.st[G.S.i][0]),v:ballot(),now:G.S?G.S.st[G.S.i]:null,clues:G.S?seen():[],sus:G.S?{names:G.S.names,ms:G.S.ms,tags:G.S.z.T.map(t=>TAG.map((x,i)=>x[t[i]])),victim:CASES[G.S.c].v}:null,c:cards()});
 const send=()=>net?.send(packet());
-const save=()=>{G.rev=Math.max((G.rev||0)+1,Date.now());ls('game',G);send();draw()};
-const fromPlayer=m=>{if(!m||typeof m.id!='string'||m.n<=(G.last[m.id]||0))return;if(!G.S)update(m.ver);G.last[m.id]=m.n;const was=on(m.id);G.seen[m.id]=Date.now();let ch=!was;
+const save=()=>{G.rev=Math.max((G.rev||0)+1,Date.now());ls('save',G);send();draw()};
+const fromPlayer=m=>{if(!m||typeof m.id!='string'||m.n<=(G.last[m.id]||0))return;if(!G.S)update(m.ver);G.last[m.id]=m.n;if(m.rev<G.rev)setTimeout(send);const was=on(m.id);G.seen[m.id]=Date.now();let ch=!was;
  if(!G.players.some(x=>x.id==m.id)&&!G.S&&!G.gone.includes(m.id)&&G.players.length<MAX){const base=String(m.name||'').trim().slice(0,16)||'Player';let nm=base,i=2;while(G.players.some(x=>x.name.toLowerCase()==nm.toLowerCase()))nm=base+' '+i++;
   let k=(m.m|0)%14;while(G.players.some(x=>x.m==k))k=(k+1)%14;G.players.push({id:m.id,name:nm,m:k});ch=true;beep(523,659)}
  const s=G.S?G.S.ids.indexOf(m.id):-1;if(s>=0&&m.read==G.gid&&!G.S.read[s])G.S.read[s]=ch=true;
@@ -50,20 +50,26 @@ const caught=()=>{const v=Object.values(G.S.votes[G.S.final??LAST]),n=G.S.ids.ma
 const scores=()=>{const S=G.S,K=S.z.K,f=S.final??LAST,b=S.votes[f],c=caught();return S.names.map((n,s)=>[n,s==K?S.ids.filter((_,i)=>i!=K&&b[i]!==K).length:(b[s]===K?3-f:0)+(c?1:0),S.names[b[s]]]).sort((x,y)=>y[1]-x[1])};
 
 // ---------- connection ----------
-let n=0;const local=()=>!ADMIN&&me&&ls('code')==me.code&&!!ls('game');   // the admin page is on this same phone
-const fromHere=()=>{const m=ls('here');if(m&&G){ls('here',null);fromPlayer(m)}};
-const readHere=()=>{const g=ls('game');if(!g)return;G=g;const p=packet();G=null;online=1;receive(p)};
+let n=0;const local=()=>!ADMIN&&me&&ls('code')==me.code&&!!ls('save');   // the admin page is on this same phone
+const fromHere=()=>{const m=ls('post');if(m&&G){ls('post',null);fromPlayer(m)}};
+const readHere=()=>{const g=ls('save');if(!g)return;G=g;const p=packet();G=null;online=1;receive(p)};
 const watching=()=>me?.role=='watch';   // looking at the suspects before joining
-const tell=()=>{if(watching()){if(local())readHere();return}const m={ver:VER,id:myId,n:n=Math.max(n+1,Date.now()),name:me.name,m:me.m,read:readGid,act};if(local()){ls('here',m);readHere()}else net?.send(m)};
+const tell=()=>{if(watching()){if(local())readHere();return}const m={ver:VER,id:myId,n:n=Math.max(n+1,Date.now()),name:me.name,m:me.m,read:readGid,act,rev};if(local()){ls('post',m);readHere()}else net?.send(m)};
 const typing=()=>document.activeElement?.tagName=='TEXTAREA';
-const receive=m=>{if(!m||typeof m.rev!='number')return;heard=Date.now();update(m.ver);if(m.rev<rev)return status();const fresh=m.rev>rev,old=got,g=got?.gid;rev=m.rev;got=m;if(g!=m.gid||(old?.v?.r??-1)!=(m.v?.r??-1)||(old?.v?.forced)!=(m.v?.forced)){show=false;tab='main';edit='';document.activeElement?.blur?.()}
+const receive=m=>{if(!m||typeof m.rev!='number')return;heard=Date.now();update(m.ver);
+ // two admin pages open? follow the one opened last
+ const nb=m.boot||0,ob=got?.boot||0;if(!local()){if(nb<ob)return;if(nb>ob)rev=0}
+ if(m.rev<rev)return status();const fresh=m.rev>rev,old=got,g=got?.gid;rev=m.rev;got=m;if(g!=m.gid||(old?.v?.r??-1)!=(m.v?.r??-1)||(old?.v?.forced)!=(m.v?.forced)){show=false;tab='main';edit='';document.activeElement?.blur?.()}
  if(lie.gid!=m.gid)lie={gid:m.gid,ex:null,ev:null,who:null,exOwn:'',evOwn:''};if(notes.gid!=m.gid)notes={gid:m.gid,m:{}};
  if(fresh)typing()?missed=true:draw();status()};
 const open=async()=>{if(!watching())ls(ME,me);rev=0;got=null;heard=Date.now();history.replaceState(null,'','#'+me.code);draw();awake();
  if(local()){net={send(){},wake(){},close(){}};online=1;return tell()}
  try{net=await connect(me.code,isHost(),m=>isHost()?G&&fromPlayer(m):me&&receive(m),k=>{online=k;if(k&&me)isHost()?send():tell();status()})}catch{app.innerHTML='<section class="pick"><h1>This page needs a secure link</h1><p>Open it from the https:// address on GitHub.</p></section>'}};
-const leave=()=>{const h=isHost();net?.close();net=null;if(h){ls('game',null);G=null}me=got=null;ls(ME,null);say('');if(h)history.replaceState(null,'',location.pathname);draw()};
-let live='';setInterval(()=>{if(!me||!net)return;if(isHost()){const l=G.players.map(p=>on(p.id)).join();if(l!=live){live=l;draw()}fromHere();send()}else tell();status()},3000);
+const leave=()=>{const h=isHost();net?.close();net=null;if(h){ls('save',null);G=null}me=got=null;ls(ME,null);say('');if(h)history.replaceState(null,'',location.pathname);draw()};
+let dialled=0,hid=0,live='';setInterval(()=>{if(!me||!net)return;if(isHost()){const l=G.players.map(p=>on(p.id)).join();if(l!=live){live=l;draw()}fromHere();send()}else{tell();
+  if(!local()&&Date.now()-Math.max(heard,dialled)>9000){dialled=Date.now();net.wake(true)}}
+ if((waiting||missed)&&!typing()&&!held){waiting=missed=false;draw()}
+ status()},3000);
 setInterval(()=>{const e=$('#t');if(!e||!G?.S)return;const l=Math.max(0,Math.ceil((G.S.end-Date.now())/1000)),t=l?String(l):'Time!';if(e.textContent!=t){e.textContent=t;if(!l)beep(300,220)}},250);
 const status=()=>{const e=$('#net');if(!e)return;const bad=!online?'Connecting…':!isHost()&&Date.now()-heard>10000?(got?'Can’t reach the main screen. Your card still works.':'Looking for the game. Check the main screen is open.'):'';e.textContent=bad;e.hidden=!bad};
 
@@ -137,7 +143,7 @@ const prompt=c=>{const [k,a,b]=got.now||[],N=got.sus?.names||[],mine=a===c.self|
 const clues=()=>`<h1>Clues so far</h1>${got?.clues?.length?`<ol class="log">${got.clues.map((c,i)=>`<li><b>${i+1}</b>${E(c)}</li>`).join('')}</ol>`:'<p class="tx">Clues from the TV are saved here as the story goes on.</p>'}`;
 // what everyone looked like that night, with private notes
 const MARK=['No notes','Suspicious','Cleared'],suspects=c=>{const L=got?.sus||got?.pl;
- if(!L)return `<h1>The suspects</h1><p class="tx">${got?'Ask whoever runs the main screen to refresh their page.':'Looking for the game…'}</p>`;
+ if(!L)return `<h1>The suspects</h1><p class="tx">${got?'Catching up with the TV…':'Looking for the game…'}</p>`;
  if(!got.sus)return `<h1>The suspects</h1><p class="tx">${L.names.length?'What they were wearing and drinking appears here when the mystery starts.':'Nobody has joined yet.'}</p><div class="list">${L.names.map((p,i)=>`<div class="who">${mask(L.ms[i])}<b>${E(p)}</b></div>`).join('')}</div>`;
  return `<h1>The suspects</h1><p class="tx">Tap someone to mark them. Only you can see your notes.</p><div class="list">${got.sus.names.map((p,i)=>{const k=notes.m[i]|0;return `<button data-a="mark" data-i="${i}" class="k${i==c?.self?0:k}" ${i==c?.self?'disabled':''}>${mask(got.sus.ms[i])}<span><b>${E(p)}${i==c?.self?' (you)':''}</b>${got.sus.tags[i].map(t=>E(cap(t))).join('<br>')}</span><em>${i==c?.self?'':MARK[k]}</em></button>`}).join('')}</div>`};
 const voting=()=>!!(got?.v&&got.c?.[myId]&&!got.over);
@@ -164,12 +170,12 @@ const player=()=>{const c=got?.c?.[myId];
 const sky=`<div class="sky"><svg viewBox="0 0 1200 420" preserveAspectRatio="xMaxYMax meet" aria-hidden="true"><circle cx="1010" cy="92" r="58" fill="#f7e6d0"/><path d="M560 400V190h110v-70l60-60 60 60v50h170V90l50-55 50 55v310z" fill="#1b0b22"/><path d="M545 195l70-50 70 50zM780 175l90-55 95 55z" fill="#120617"/><path d="M835 400v-70q30-36 60 0v70z" fill="#4a2856"/>${[[590,220],[630,220],[590,290],[630,290],[715,140],[715,220],[715,300],[810,210],[860,210],[910,210],[990,120],[990,210],[990,300]].map(([x,y],i)=>`<path d="M${x} ${y+44}v-32q14-16 28 0v32z" fill="${i%4==1?'#4a2856':'#ffb46b'}"/>`).join('')}<path d="M0 392q300-22 600 0t600-4v32H0z" fill="#1b0b22"/></svg><h1>Family murder mystery</h1></div>`;
 const landing=()=>`<div class="home">${sky}<section class="pick">${ADMIN?`<form id="host"><h2>Admin screen</h2><p class="tx" style="font-size:19px">Share this screen to the TV and move the story along from here. It never shows who the killer is until the end, so you can play too.</p><button class="go">Open the main screen</button></form>`
  :`<form id="join">${hashCode_().length==5?'':'<label for="code">Game code<input id="code" class="code" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>'}<label for="name">Your name<input id="name" maxlength="16" autocomplete="off" value="${E(ls('name')||'')}"></label><fieldset class="animals"><legend>Pick your disguise</legend>${MASK.map((_,i)=>`<label><input type="radio" name="m" value="${i}" aria-label="Disguise ${i+1}" ${i==(ls('m')??0)?'checked':''}>${mask(i)}</label>`).join('')}</fieldset><p id="err" role="alert" style="margin:0"></p><button class="go">Get my secret role</button><button type="button" data-a="peek">See the suspects</button></form>`}</section></div>`;
-let shown='',held=0,waiting=false;const draw=()=>{if(me&&Date.now()-held<1500){waiting=true;return}if(!me){shown='';app.innerHTML=landing();return}
+const draw=()=>{if(me&&Date.now()-held<1500){waiting=true;return}if(!me){shown='';app.innerHTML=landing();return}
  const h=isHost(),S=G?.S,[k,...a]=S?S.st[S.i]:['lobby'],f=document.activeElement?.dataset,key=f?.a&&`[data-a="${f.a}"]${f.i!=null?`[data-i="${f.i}"]`:''}`;
  const html=`<div class="play ${h?'master':'phone'}"><div><p class="warn" id="net" role="status" hidden></p><div class="row top"><span>${h&&S?E(CASES[S.c].t):'Family murder mystery'}</span><span class="sp"></span>${h?`<button data-a="voice">${voice?'Stop reading aloud':'Read aloud'}</button><button data-a="full">Full screen</button>`:''}${watching()?'':`<button data-a="leave">${h?'End game':'Leave'}</button>`}</div>${h?'':tabs()}</div><section class="st">${h?V[k](...a):player()}</section>${h?`<div class="row foot">${bar()}</div>`:'<div></div>'}</div>`;
  if(html==shown&&$('.play'))return status();shown=html;app.innerHTML=html;
  const t=$('#t');if(t){const l=Math.ceil((S.end-Date.now())/1000);t.textContent=l>0?l:'Time!'}if(key)$(key)?.focus({preventScroll:true});status()};
-const A={begin,join(){net?.close();net=null;me=got=null;draw()},
+const A={begin,here(){location.reload()},join(){net?.close();net=null;me=got=null;draw()},
  peek(){const nm=$('#name').value.trim(),code=hashCode_().length==5?hashCode_():($('#code')?.value||'').toUpperCase().replace(/[^A-Z]/g,'');if(nm)ls('name',nm);ls('m',+(document.querySelector('[name=m]:checked')?.value||0));if(code.length!=5){$('#code').focus();return $('#err').textContent='Type the game code first.'}me={role:'watch',code};open()},tab(i){tab=i;show=false;draw();scrollTo(0,0)},
  lie(i){const [k,v]=i.split(':');lie[k]=+v;edit=lie[k]==(k=='ex'?3:k=='ev'?4:-1)?k:'';ls('lie',lie);draw();if(edit)$('#'+k+'Own')?.focus()},edit(i){edit=i;draw()},done(i){edit='';if(!lie[i+'Own'].trim())lie[i]=null;ls('lie',lie);draw()},mark(i){notes.m[i]=((notes.m[i]|0)+1)%3;ls('notes',notes);draw()},
  next(){const S=G.S,r=round();S.at=null;if(r>=0){const t=tally(),reveal=()=>{S.final=r;S.from=S.i;S.i=S.st.findIndex(x=>x[0]=='drum');enter()};
@@ -196,9 +202,15 @@ document.addEventListener('submit',e=>{e.preventDefault();
  if(e.target.id=='host'){G={gid:'',rev:0,players:[],gone:[],seen:{},last:{},ci:-1,S:null};let code=ls('code');if(!code){code=newId(5);ls('code',code)}me={role:'host',code};beep(523);return open()}
  const name=$('#name').value.trim(),m=+(document.querySelector('[name=m]:checked')?.value||0);const code=hashCode_().length==5?hashCode_():($('#code')?.value||'').toUpperCase().replace(/[^A-Z]/g,'');if(code.length!=5){$('#code').focus();return $('#err').textContent='The game code is five letters.'}if(!name){$('#name').focus();return $('#err').textContent='Type your name first.'}ls('name',name);ls('m',m);me={role:'play',name,m,code};open()});
 addEventListener('hashchange',()=>{const c=hashCode_();if(isHost())return history.replaceState(null,'','#'+me.code);if(c!=me?.code){net?.close();net=null;me=got=null;ls(ME,null);draw()}});
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState=='hidden'){if(show){show=false;draw()}return}net?.wake();awake();if(me&&net){if(isHost()){fromHere();send()}else tell()}});
-addEventListener('storage',e=>{if(e.key=='fmo-here'&&isHost())fromHere();if(e.key=='fmo-game'&&local())readHere()});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState=='hidden'){hid=Date.now();if(show){show=false;draw()}return}net?.wake(hid&&Date.now()-hid>4000);dialled=Date.now();awake();if(me&&net){if(isHost()){fromHere();send()}else tell()}});
+// only one admin tab at a time: the newest takes over and the others step aside
+const claim=()=>{if(ADMIN)ls('boss',BOOT)};
+const stepAside=()=>{net?.close();net=me=G=null;app.innerHTML='<section class="pick"><h1>The game is open in another tab</h1><p>You can close this one.</p><button class="go" data-a="here">Use this tab instead</button></section>'};
+// between games the admin page checks for a new version; players' phones then follow it
+const fresh=()=>{if(ADMIN&&!G?.S&&document.visibilityState=='visible')fetch('app.js?now='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>update(+(t.match(/VER=(\d+)/)||[])[1])).catch(()=>{})};
+setInterval(fresh,60000);
+addEventListener('storage',e=>{if(ADMIN&&e.key=='fmo-boss'&&me&&ls('boss')>BOOT)return stepAside();if(e.key=='fmo-post'&&isHost())fromHere();if(e.key=='fmo-save'&&local())readHere()});
 // pick up where this phone left off
-{const c=hashCode_();if(me?.role=='play'&&c!=me.code)me=null;if(me?.role=='host'){G=ls('game');if(!G)me=null;else if(G.S&&!('force' in G.S))G.S=null}
- if(me)open();else draw()}
+{const c=hashCode_();if(me?.role=='play'&&c!=me.code)me=null;claim();if(me?.role=='host'){G=ls('save')??ls('game');if(!G)me=null;else if(G.S&&!('force' in G.S))G.S=null}
+ if(me)open();else draw();fresh()}
 }
