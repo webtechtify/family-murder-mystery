@@ -31,56 +31,39 @@ const ASK=['why is there trifle in your left pocket?','who were you whispering t
 // rules d out. The clues clear everybody else, and a third player's phone holds the one fact that clears d.
 const cap=s=>s[0].toUpperCase()+s.slice(1),the=s=>s.replace(/^an? /,'the '),place=s=>s.replace(/^\w+ /,'');
 const make=(P,ci)=>{const n=P.length,C=CASES[ci],rm=shuf(C.r).slice(0,n),it=shuf(C.o).slice(0,n),[K,d,...rest]=shuf([...P.keys()]),wit=shuf(C.w);let wi=0;const W=()=>wit[wi++%wit.length];
- const [t1,t2,t3]=shuf([0,1,2]),T=P.map(()=>[R(2),R(2),R(2)]);T[d][t1]=T[K][t1];T[d][t2]=T[K][t2];T[d][t3]=1-T[K][t3];
+ const [t1,t2,t3]=shuf([0,1,2]),T=P.map(()=>[R(2),R(2),R(2)]);T[d][t1]=T[K][t1];T[d][t2]=T[K][t2];
  // "hard" players share the killer's traits, so they can only be cleared by where they were or what they had
  const hard=rest.slice(0,Math.min(2,rest.length)),easy=rest.slice(2);for(const s of hard){T[s][t1]=T[K][t1];T[s][t2]=T[K][t2]}
- // ...except the last one, who differs in one trait, so the suspects never all look the same
- const odd1=hard.at(-1);T[odd1][R(2)?t1:t2]^=1;
  for(const s of easy)if(T[s][t1]==T[K][t1]&&T[s][t2]==T[K][t2])T[s][R(2)?t1:t2]^=1;
  const saw=s=>`${W()} saw ${P[s]} ${rm[s]} just before the scream.`,had=s=>`${W()} noticed ${P[s]} carrying ${it[s]}.`;
  const pool=[[TAGC[t1][T[K][t1]],[t1]],[TAGC[t2][T[K][t2]],[t2]]];
- hard.forEach((s,i)=>pool.push(...(i?[[`${W()} was guarding ${place(rm[s])}. The murderer was not ${rm[s]}.`,null,s],[saw(s),null,s]]:[[`Forensics say ${the(it[s])} is spotless. The murderer was not carrying it.`,null,s],[had(s),null,s]]).slice(0,s==odd1?1:2)));
+ hard.forEach((s,i)=>i?pool.push([`${W()} was guarding ${place(rm[s])}. The murderer was not ${rm[s]}.`,null,s],[saw(s),null,s]):pool.push([`Forensics say ${the(it[s])} is spotless. The murderer was not carrying it.`,null,s],[had(s),null,s]));
  const extra=shuf([()=>had(K),()=>had(d),()=>`${W()} is certain ${P[d]} never touched ${the(it[K])}.`,()=>`${W()} heard a clatter. Whoever was ${rm[K]} had ${it[K]}.`,()=>`${W()} swears ${P[K]} was never ${rm[d]}.`]);while(pool.length<8)pool.push([extra.pop()()]);
  const left=q=>P.map((_,s)=>s).filter(s=>s==K||s==d||!q.some(c=>c[1]&&T[s][c[1][0]]!=T[K][c[1][0]])&&q.filter(c=>c[2]===s).length<2).length;
  let q;for(let i=0;i<200;i++){q=shuf(pool);if(left(q.slice(0,7))>2&&left(q.slice(0,3))>Math.min(3,n-1))break}
  const key=shuf(rest)[0],proof=R(2)?`The murderer was not ${rm[d]}.`:`${cap(the(it[d]))} is spotless. The murderer was not carrying it.`;
- const card=P.map((_,p)=>{const o=shuf([...P.keys()].filter(x=>x!=p))[0];return {room:rm[p],item:it[p],s:p==K?`The murderer was not ${rm[K]}.`:p==key?proof:`You saw ${P[o]} `+(R(2)?rm[o]:`carrying ${it[o]}`)+'.'}});
+ const card=P.map((_,p)=>{const o=shuf([...P.keys()].filter(x=>x!=p))[0];return {room:rm[p],item:it[p],s:p==K?`Lie you could tell: “The murderer was not ${rm[K]}.”`:p==key?proof:`You saw ${P[o]} `+(R(2)?rm[o]:`carrying ${it[o]}`)+'.'}});
  return {cl:q.map(c=>c[0]),K,T,card,key,d,proof,left:left(q),room:rm[K],item:it[K],mot:C.m[R(3)]}};
 // Something odd happened wherever each suspect was. Innocent players are told the harmless reason on
-// their phone. The impostor is only told what happened, and picks or invents a lie. The last list on
-// each line holds ready-made lies.
+// their phone. The impostor is only told what happened, and has to invent an excuse.
 const ODD=[
- ['A puddle of something red has been found {r}.','where did that red puddle come from?','You spilt a cherry slush and were too embarrassed to say.',
-  ["A ketchup bottle exploded when I opened it.", "I dropped a whole jar of beetroot.", "It was nail varnish. I knocked the bottle over."]],
- ['The lights {r} went off at exactly the wrong moment.','why did the lights go off where you were?','You leaned on the switch while doing up your shoe.',
-  ["The bulb blew and I was looking for a new one.", "I thought it was the switch for the fan.", "I was setting up a surprise and needed it dark."]],
- ['There was shouting {r} just before the scream.','who were you shouting at?','You were on the phone to a call centre about your broadband.',
-  ["I was shouting at the football on my phone.", "I saw an absolutely massive spider.", "I was practising my karaoke."]],
- ['A torn note saying “tonight, eleven o’clock” was found {r}.','what does that note mean?','It was a reminder to take your pie out of the oven.',
-  ["I was planning a midnight snack.", "I was meeting someone for a game of cards.", "It’s from a treasure hunt I was making."]],
- ['A pair of rubber gloves was found stuffed in a bin {r}.','why did you hide those gloves?','You’d done the washing up and didn’t want to be asked again.',
-  ["I’d been dyeing my hair.", "I was unblocking a sink.", "They split, so I threw them away."]],
- ['There was a very loud thud {r}.','what made that thud?','You tried to do a handstand and fell over.',
-  ["I dropped a big box of shopping.", "I was trying to swat a wasp.", "I was doing star jumps to keep warm."]],
- ['A big wall of stacked chairs was found {r}.','what were you hiding behind those chairs?','You were secretly eating the last of the chocolates.',
-  ["I was wrapping a secret present.", "I was building a den.", "I was tidying up and got carried away."]],
- ['Muddy footprints go round and round in circles {r}.','why were you pacing up and down?','You were trying to reach ten thousand steps before midnight.',
-  ["I’d lost my ring and was looking for it.", "I was trying to get a phone signal.", "I was practising a dance."]],
- ['The victim’s glasses were found {r}.','what were you doing with the victim’s glasses?','You found them on the floor and were going to hand them in.',
-  ["I borrowed them to read the menu.", "I sat on them and was trying to fix them.", "I honestly thought they were mine."]],
- ['A mop was found {r}, still soaking wet.','what were you cleaning up?','You dropped a whole bowl of custard.',
-  ["Someone’s drink had gone everywhere.", "There was a leaking pipe.", "A dog had an accident and I was being nice."]],
- ['A clock {r} has been stopped at two minutes to eleven.','why did you stop that clock?','The ticking was driving you mad.',
-  ["I was changing the battery.", "I knocked it over by accident.", "I was trying to set the alarm."]],
- ['A walkie-talkie was found {r}, still switched on.','who were you talking to?','You were trying to order a pizza.',
-  ["I was playing spies with the kids.", "I found it and pressed a button to see what it did.", "I was asking someone for the time."]],
- ['There is a fresh hole in the wall {r}.','what made that hole?','You tried to hang a picture and it went badly.',
-  ["I was chasing a wasp with a broom.", "I slipped and put my elbow through it.", "I moved some furniture and misjudged it."]],
- ['A wig and a false moustache were found {r}.','why did you need a disguise?','You were practising for the talent show.',
-  ["It was for a surprise birthday act.", "I lost a bet.", "I was cold and couldn’t find a hat."]]];
+ ['A puddle of something red has been found {r}.','where did that red puddle come from?','You spilt a cherry slush and were too embarrassed to say.'],
+ ['The lights {r} went off at exactly the wrong moment.','why did the lights go off where you were?','You leaned on the switch while doing up your shoe.'],
+ ['There was shouting {r} just before the scream.','who were you shouting at?','You were on the phone to a call centre about your broadband.'],
+ ['A torn note saying “tonight, eleven o’clock” was found {r}.','what does that note mean?','It was a reminder to take your pie out of the oven.'],
+ ['A pair of rubber gloves was found stuffed in a bin {r}.','why did you hide those gloves?','You’d done the washing up and didn’t want to be asked again.'],
+ ['There was a very loud thud {r}.','what made that thud?','You tried to do a handstand and fell over.'],
+ ['A big wall of stacked chairs was found {r}.','what were you hiding behind those chairs?','You were secretly eating the last of the chocolates.'],
+ ['Muddy footprints go round and round in circles {r}.','why were you pacing up and down?','You were trying to reach ten thousand steps before midnight.'],
+ ['The victim’s glasses were found {r}.','what were you doing with the victim’s glasses?','You found them on the floor and were going to hand them in.'],
+ ['A mop was found {r}, still soaking wet.','what were you cleaning up?','You dropped a whole bowl of custard.'],
+ ['A clock {r} has been stopped at two minutes to eleven.','why did you stop that clock?','The ticking was driving you mad.'],
+ ['A walkie-talkie was found {r}, still switched on.','who were you talking to?','You were trying to order a pizza.'],
+ ['There is a fresh hole in the wall {r}.','what made that hole?','You tried to hang a picture and it went badly.'],
+ ['A wig and a false moustache were found {r}.','why did you need a disguise?','You were practising for the talent show.']];
 // two suspects face each other
 const DUEL=['Ask each other one question. Whoever laughs first looks guilty.','Each of you has 20 seconds to say why it was the other one.','Look each other in the eye and say “it wasn’t me”. Everyone else, watch closely.','Tell everyone exactly where you were. Then point out what doesn’t add up in the other story.'];
 // Up to six people are put on the spot. The killer is always one of them, mixed in at random.
 const story=(P,z)=>{const all=shuf([...P.keys()]),inn=all.filter(s=>s!=z.K),o=shuf([z.K,...inn.slice(0,5)]),pairs=[shuf([z.K,inn[0]])];if(inn.length>2)pairs.push([inn[1],inn[2]]);const du=shuf(pairs),dt=shuf(DUEL),st=[['intro'],['line'],['cards'],['state']];let c=0,sc=0;
  const clue=()=>st.push(['clue',c++]),odd=()=>{if(o.length){const s=o.pop();st.push(['odd',s],['ask',s])}},scene=()=>st.push(['scene',sc++]),duel=()=>{if(du.length)st.push(['duel',...du.pop(),dt.pop()])};
- clue();clue();odd();scene();clue();odd();duel();clue();st.push(['vote',0]);scene();st.push(['know']);odd();clue();odd();duel();clue();st.push(['vote',1]);odd();scene();clue();odd();clue();st.push(['talk'],['vote',2],['drum'],['who'],['score']);return st};
+ clue();clue();odd();scene();clue();odd();duel();clue();odd();clue();st.push(['vote',0]);scene();odd();clue();odd();duel();clue();odd();scene();clue();st.push(['talk'],['vote',1],['drum'],['who'],['score']);return st};

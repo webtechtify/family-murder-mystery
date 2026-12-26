@@ -18,8 +18,7 @@ There are two links:
 1. Open the admin link on your phone, press **Open the main screen**, mirror the phone to the TV and turn it sideways.
 2. Players scan the QR code or tap the link you share, type a name and wait for their role.
 3. Press **Start the mystery** and move the story along. Keep the page open. It doesn't show who the killer is until the end, so the person running it can play.
-4. Three times in the story everyone votes on their own phone, or skips to keep playing. If more people vote than skip, the skippers must vote and the murderer is unmasked. Otherwise, or on a tie, the story goes on. Nobody can skip the final vote.
-5. To play as well, press **I'm playing too**, ideally on a second device. On the same phone it opens in a new tab: stop sharing to the TV before you look at your role.
+4. To play as well, press **I'm playing too**, ideally on a second device. On the same phone it opens in a new tab: stop sharing to the TV before you look at your role.
 
 ## How it works
 
