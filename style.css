@@ -74,3 +74,7 @@ span.ok::after{content:" ✓";color:#ffb46b}.off{opacity:.45}
 @media(max-height:520px) and (orientation:landscape){.master .top button{padding-inline:12px;font-size:15px}}
 @media(max-width:480px){.master .top{gap:8px}.master .top button{font-size:14px;padding-inline:10px}}
 .s.off{opacity:1}.s.off>svg,.s.off>span{opacity:.45}.s .tiny{background:var(--dk)}
+.phone .tabs{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:1fr}
+.tip{margin-top:14px;font-size:16px!important}.build{width:100%;max-width:560px;text-align:left}.phone .build h2{margin:18px 0 8px;font-size:23px}
+.phone .lies button{font-size:17px;min-height:48px;line-height:1.25}.phone .pap.card{max-width:560px}
+.list{display:grid;gap:10px;width:100%;max-width:560px}.list button{display:grid;grid-template-columns:58px minmax(0,1fr) auto;gap:14px;align-items:center;text-align:left;font-size:15px;line-height:1.3}.list button:disabled{opacity:1}.list b{display:block;font-size:19px}.list em{font-style:normal;font-size:14px;color:var(--li)}.list .k1{box-shadow:inset 0 0 0 3px var(--red)}.list .k1 em{color:#ffb46b}.list .k2{opacity:.6}

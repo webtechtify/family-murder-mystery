@@ -1,5 +1,5 @@
 // admin.html runs the game and is shared to the TV. It never says who the killer is until the reveal.
-// index.html is for players: their own secret role, and the voting buttons when it's time to vote.
+// index.html is for players: their own secret role, notes on the suspects, and the voting buttons.
 {
 const $=s=>document.querySelector(s),app=$('#app'),E=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const ls=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem('fmo-'+k));v===null?localStorage.removeItem('fmo-'+k):localStorage.setItem('fmo-'+k,JSON.stringify(v))}catch{return null}};
@@ -9,6 +9,7 @@ let myId=ls('id');   // admin and player pages keep separate notes, so one phone
 if(!myId){myId=newId(12);ls('id',myId)}
 let me=ls(ME),G=null,net=null,online=0,heard=0,voice=false,ac,sure=0;
 let act=ls('act')||{};   // this player's latest vote
+let tab='main',lie=ls('lie')||{},notes=ls('notes')||{};   // private to this phone
 let got=null,rev=0,show=false,readGid=ls('read');   // a player's phone: the last message, and which game's card was read
 const hashCode_=()=>location.hash.slice(1).toUpperCase().replace(/[^A-Z]/g,'').slice(0,5);
 
@@ -24,8 +25,8 @@ const LAST=2,round=()=>G.S&&G.S.st[G.S.i][0]=='vote'?G.S.st[G.S.i][1]:-1,must=()
 const ballot=()=>round()<0?null:{r:round(),must:must(),forced:G.S.force===round(),names:G.S.names,ms:G.S.ms};
 const tally=()=>{const v=G.S.votes[round()],a=G.S.ids.map((_,s)=>v[s]);return {a,yes:a.filter(x=>x>=0).length,skip:a.filter(x=>x===-1).length,wait:a.filter(x=>x==null||must()&&x<0).length}};
 const cast=(s,x)=>{const r=round(),v=G.S.votes[r];if(r<0||!Number.isInteger(x)||x==s||x>=G.S.names.length||x<-1||x==-1&&must()||v[s]===x)return false;v[s]=x;const t=tally();if(!t.wait&&!must()&&t.yes>t.skip&&t.skip)G.S.force=r;return true};
-const cards=()=>G.S?Object.fromEntries(G.S.ids.map((id,s)=>{const k=G.S.z.card[s],o=ODD[G.S.odd[s]],imp=s==G.S.z.K;return [id,{imp,self:s,pick:G.S.votes[round()]?.[s]??null,room:k.room,item:k.item,s:k.s,odd:o[0].replace('{r}',k.room),why:imp?'You have no innocent excuse. Make one up.':o[2]}]})):{};
-const packet=()=>({rev:G.rev,gid:G.gid,in:G.players.map(p=>p.id),full:G.players.length>=MAX,on:!!G.S,over:!!G.S&&['who','score'].includes(G.S.st[G.S.i][0]),v:ballot(),c:cards()});
+const cards=()=>G.S?Object.fromEntries(G.S.ids.map((id,s)=>{const k=G.S.z.card[s],o=ODD[G.S.odd[s]],imp=s==G.S.z.K;return [id,{imp,self:s,pick:G.S.votes[round()]?.[s]??null,room:k.room,item:k.item,s:k.s.replace(/^Lie you could tell: “(.*)”$/,'$1'),odd:o[0].replace('{r}',k.room),q:o[1],why:imp?'':o[2],lies:imp?o[3]:null}]})):{};
+const packet=()=>({rev:G.rev,gid:G.gid,in:G.players.map(p=>p.id),full:G.players.length>=MAX,on:!!G.S,over:!!G.S&&['who','score'].includes(G.S.st[G.S.i][0]),v:ballot(),sus:G.S&&G.S.i>0?{names:G.S.names,ms:G.S.ms,tags:G.S.z.T.map(t=>TAG.map((x,i)=>x[t[i]])),victim:CASES[G.S.c].v}:null,c:cards()});
 const send=()=>net?.send(packet());
 const save=()=>{G.rev=Math.max((G.rev||0)+1,Date.now());ls('game',G);send();draw()};
 const fromPlayer=m=>{if(!m||typeof m.id!='string'||m.n<=(G.last[m.id]||0))return;G.last[m.id]=m.n;const was=on(m.id);G.seen[m.id]=Date.now();let ch=!was;
@@ -44,7 +45,10 @@ let n=0;const local=()=>!ADMIN&&me&&ls('code')==me.code&&!!ls('game');   // the 
 const fromHere=()=>{const m=ls('here');if(m&&G){ls('here',null);fromPlayer(m)}};
 const readHere=()=>{const g=ls('game');if(!g)return;G=g;const p=packet();G=null;online=1;receive(p)};
 const tell=()=>{const m={id:myId,n:n=Math.max(n+1,Date.now()),name:me.name,m:me.m,read:readGid,act};if(local()){ls('here',m);readHere()}else net?.send(m)};
-const receive=m=>{if(!m||typeof m.rev!='number')return;heard=Date.now();if(m.rev<rev)return status();const fresh=m.rev>rev,g=got?.gid;rev=m.rev;got=m;if(g!=m.gid||m.v)show=false;if(fresh)draw();status()};
+const typing=()=>document.activeElement?.tagName=='TEXTAREA';
+const receive=m=>{if(!m||typeof m.rev!='number')return;heard=Date.now();if(m.rev<rev)return status();const fresh=m.rev>rev,old=got,g=got?.gid;rev=m.rev;got=m;if(g!=m.gid||(old?.v?.r??-1)!=(m.v?.r??-1)||(old?.v?.forced)!=(m.v?.forced)){show=false;tab='main';document.activeElement?.blur?.()}
+ if(lie.gid!=m.gid)lie={gid:m.gid,ex:0,ev:0,who:null,exOwn:'',evOwn:''};if(notes.gid!=m.gid)notes={gid:m.gid,m:{}};
+ if(fresh&&!typing())draw();status()};
 const open=async()=>{ls(ME,me);rev=0;got=null;heard=Date.now();history.replaceState(null,'','#'+me.code);draw();awake();
  if(local()){net={send(){},wake(){},close(){}};online=1;return tell()}
  try{net=await connect(me.code,isHost(),m=>isHost()?G&&fromPlayer(m):me&&receive(m),k=>{online=k;if(k&&me)isHost()?send():tell();status()})}catch{app.innerHTML='<section class="pick"><h1>This page needs a secure link</h1><p>Open it from the https:// address on GitHub.</p></section>'}};
@@ -66,7 +70,7 @@ const qr=()=>{try{const q=qrcode(0,'M');q.addData(link());q.make();return `<div 
 const V={
 lobby:()=>`<div class="lob">${qr()}<div><h1>Scan to get your secret role</h1><p class="tx" style="margin:.4em 0">Or open the link you were sent. ${G.players.length} ${G.players.length==1?'player':'players'} in. Code ${E(me.code)}.</p><div class="row"><button data-a="share">Share the link</button><button data-a="mine">I’m playing too</button><span id="copied" role="status"></span></div></div></div>${G.players.length?`<div class="sus ${G.players.length>7?'many':''}">${G.players.map(p=>`<div class="s ${on(p.id)?'':'off'}">${mask(p.m)}${E(p.name)}<button data-a="kick" data-i="${E(p.id)}" class="tiny">Remove</button></div>`).join('')}</div>`:''}${G.msg?`<p class="tx">${E(G.msg)}</p>`:''}`,
 intro:()=>`<h1>${E(CASES[G.S.c].t)}</h1><p class="tx">${E(CASES[G.S.c].i)}</p><h2>One of you did it</h2>`,
-line:()=>`<h1>The suspects</h1>${line()}<p class="tx">Remember these details. The murderer left traces behind.</p>`,
+line:()=>`<h1>The suspects</h1>${line()}<p class="tx">The murderer left traces behind. You can check these details on your phone under “Suspects”.</p>`,
 cards:()=>`<h1>Check your phones</h1><p class="tx">Your phone shows whether you are innocent or the killer. Don’t let anyone see it.</p>${row(G.S.read)}`,
 state:()=>`<h1>Where were you all?</h1><p class="tx">Go round the room. Say where you were and what you had with you. Every room had just one person in it.</p><p class="tx">The killer is allowed to lie.</p>`,
 clue:(i)=>pap('Clue '+(i+1),G.S.z.cl[i]),
@@ -95,11 +99,25 @@ const ballotHTML=c=>{const v=got.v,mine=act.gid==got.gid&&act.r===v.r?act.v:null
  if(done)return `<h1>${x<0?'You skipped':'You picked '+E(v.names[x])}</h1><p class="tx">${x<0?'If most people vote, you’ll have to vote too.':'Your vote stays secret until the end.'} Look at the TV.</p><button data-a="change">Change my mind</button>`;
  return `<h1>${v.forced?'You have to vote now':'Who did it?'}</h1><p class="tx">${v.forced?'Most people have voted, so it’s time to choose.':v.must?'This is the final vote. Everyone has to choose.':'Vote now if you’re sure, or skip to hear more of the story.'}</p><div class="choice">${v.names.map((p,i)=>i==c.self?'':`<button data-a="pick" data-i="${i}">${mask(v.ms[i])}<span>${E(p)}</span></button>`).join('')}${v.must?'':'<button data-a="pick" data-i="-1" class="skip">Skip, keep playing</button>'}</div>`};
 const changing=()=>act.change===got.gid+got.v.r;
+// the killer builds a cover story; it never leaves this phone
+const evidence=(c,X)=>[c.s,`I saw ${X} washing something off their hands.`,`I heard ${X} arguing with ${got.sus.victim}.`,`${X} asked me to keep quiet about where they were.`];
+const blame=c=>lie.who!=null&&lie.who!=c.self&&got.sus.names[lie.who]?lie.who:got.sus.names.findIndex((_,i)=>i!=c.self);
+const opts=(k,list,own,label)=>`<div class="choice lies">${[...list,'I’ll make up my own'].map((t,i)=>`<button data-a="lie" data-i="${k}:${i}" class="${lie[k]==i?'on':''}" aria-pressed="${lie[k]==i}">${E(t)}</button>`).join('')}</div>${lie[k]==list.length?`<label for="${k}Own">${label}<textarea id="${k}Own" rows="2" maxlength="200">${E(lie[own])}</textarea></label>`:''}`;
+const script=c=>{const X=got.sus.names[blame(c)],ev=evidence(c,X),a=lie.ex<3?c.lies[lie.ex]:lie.exOwn.trim()||'…',b=lie.ev<4?ev[lie.ev]:lie.evOwn.trim()||'…';
+ return `<dl><dt>When the TV asks “${E(c.q)}”</dt><dd>“${E(a)}”</dd><dt>When everyone shares what they know</dt><dd>“${E(b)}”</dd><dt>When you’re asked who did it</dt><dd>“I think it was ${E(X)}.”</dd></dl>`};
+const killer=c=>`<div class="pap card"><h2>You are the killer</h2><p>Don’t tell anyone. Your job is to lie.</p><dl><dt>You were</dt><dd>${E(c.room)}, with ${E(c.item)}</dd><dt>What happened there</dt><dd>${E(c.odd)}</dd></dl><p class="tip">Be honest about where you were and what you had, because the TV can give that away. Lie about everything else.</p></div>
+<div class="pap card"><h2>Your cover story</h2><div id="script">${script(c)}</div></div>
+<div class="build"><h2>1. Pick your excuse</h2>${opts('ex',c.lies,'exOwn','Your excuse')}<h2>2. Pick someone to blame</h2><div class="choice lies">${got.sus.names.map((p,i)=>i==c.self?'':`<button data-a="lie" data-i="who:${i}" class="${blame(c)==i?'on':''}" aria-pressed="${blame(c)==i}">${mask(got.sus.ms[i])}<span>${E(p)}</span></button>`).join('')}</div><h2>3. Pick your fake evidence</h2>${opts('ev',evidence(c,got.sus.names[blame(c)]),'evOwn','Your fake evidence')}</div>`;
+const innocent=c=>`<div class="pap card"><h2>You are innocent</h2><p>One of the others did it. Find them.</p><dl><dt>You were</dt><dd>${E(c.room)}</dd><dt>You had</dt><dd>${E(c.item)}</dd><dt>What happened there</dt><dd>${E(c.odd)}</dd><dt>The real reason</dt><dd>${E(c.why)}</dd><dt>Only you know</dt><dd>${E(c.s)}</dd></dl></div>`;
+// what everyone looked like that night, with private notes
+const MARK=['No notes','Suspicious','Cleared'],suspects=c=>`<h1>The suspects</h1><p class="tx">Tap someone to mark them. Only you can see your notes.</p><div class="list">${got.sus.names.map((p,i)=>{const k=notes.m[i]|0;return `<button data-a="mark" data-i="${i}" class="k${i==c.self?0:k}" ${i==c.self?'disabled':''}>${mask(got.sus.ms[i])}<span><b>${E(p)}${i==c.self?' (you)':''}</b>${got.sus.tags[i].map(t=>E(cap(t))).join('<br>')}</span><em>${i==c.self?'':MARK[k]}</em></button>`}).join('')}</div>`;
+const tabs=()=>{const c=got?.c?.[myId];if(!c||!got.sus||got.over)return '';return `<div class="tabs" role="tablist">${[...(got.v?[['main','Vote'],['role','My role']]:[['main','My role']]),['sus','Suspects']].map(([k,t])=>`<button role="tab" data-a="tab" data-i="${k}" aria-selected="${tab==k}">${t}</button>`).join('')}</div>`};
 const player=()=>{const c=got?.c?.[myId];
  if(!got)return '<h1>Joining…</h1>';
  if(c&&got.over)return '<h1>The secret is out</h1><p class="tx">Look at the TV. If you play again, your new role will appear here.</p>';
- if(c&&got.v)return ballotHTML(c);
- if(c)return show?`<div class="pap card"><h2>${c.imp?'You are the killer':'You are innocent'}</h2><p>${c.imp?'You did it. Don’t get caught.':'One of the others did it. Find them.'}</p><dl><dt>You were</dt><dd>${E(c.room)}</dd><dt>You had</dt><dd>${E(c.item)}</dd><dt>What happened there</dt><dd>${E(c.odd)}</dd><dt>${c.imp?'Your excuse':'The real reason'}</dt><dd>${E(c.why)}</dd><dt>${c.imp?'Your trick':'Only you know'}</dt><dd>${E(c.s)}</dd></dl></div><button class="go" data-a="show">Hide my role</button>`:`<h1>${E(me.name)}, your secret role is ready</h1><p class="tx">${local()?'This phone also runs the main screen. Stop sharing it to the TV before you look.':'Make sure nobody can see your phone.'}</p><button class="go" data-a="show">Show my role</button>`;
+ if(c&&tab=='sus'&&got.sus)return suspects(c);
+ if(c&&got.v&&tab=='main')return ballotHTML(c);
+ if(c)return show&&got.sus?(c.imp?killer(c):innocent(c))+'<button class="go" data-a="show">Hide my role</button>':`<h1>${E(me.name)}, your secret role is ready</h1><p class="tx">${local()?'This phone also runs the main screen. Stop sharing it to the TV before you look.':'Make sure nobody can see your phone.'}</p><button class="go" data-a="show">Show my role</button>`;
  if(got.on)return '<h1>A game is already going</h1><p class="tx">You can join when the next one starts.</p>';
  if(local()&&!got.in.includes(myId))return '<h1>Nearly there</h1><p class="tx">Go back to the main screen on this phone and you’ll be added. Then come back here for your role.</p>';
  if(got.in.includes(myId))return `<div class="big">${mask(me.m)}</div><h1>You’re in, ${E(me.name)}</h1><p class="tx">Your secret role will appear here when the game starts.</p>`;
@@ -111,9 +129,11 @@ const landing=()=>`<div class="home">${sky}<section class="pick">${ADMIN?`<form 
  :`<form id="join">${hashCode_().length==5?'':'<label for="code">Game code<input id="code" class="code" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>'}<label for="name">Your name<input id="name" maxlength="16" autocomplete="off" value="${E(ls('name')||'')}"></label><fieldset class="animals"><legend>Pick your disguise</legend>${MASK.map((_,i)=>`<label><input type="radio" name="m" value="${i}" aria-label="Disguise ${i+1}" ${i==(ls('m')??0)?'checked':''}>${mask(i)}</label>`).join('')}</fieldset><p id="err" role="alert" style="margin:0"></p><button class="go">Get my secret role</button></form>`}</section></div>`;
 const draw=()=>{if(!me){app.innerHTML=landing();return}
  const h=isHost(),S=G?.S,[k,...a]=S?S.st[S.i]:['lobby'],f=document.activeElement?.dataset,key=f?.a&&`[data-a="${f.a}"]${f.i!=null?`[data-i="${f.i}"]`:''}`;
- app.innerHTML=`<div class="play ${h?'master':'phone'}"><div><p class="warn" id="net" role="status" hidden></p><div class="row top"><span>${h&&S?E(CASES[S.c].t):'Family murder mystery'}</span><span class="sp"></span>${h?`<button data-a="voice">${voice?'Stop reading aloud':'Read aloud'}</button><button data-a="full">Full screen</button>`:''}<button data-a="leave">${h?'End game':'Leave'}</button></div></div><section class="st">${h?V[k](...a):player()}</section>${h?`<div class="row foot">${bar()}</div>`:'<div></div>'}</div>`;
+ app.innerHTML=`<div class="play ${h?'master':'phone'}"><div><p class="warn" id="net" role="status" hidden></p><div class="row top"><span>${h&&S?E(CASES[S.c].t):'Family murder mystery'}</span><span class="sp"></span>${h?`<button data-a="voice">${voice?'Stop reading aloud':'Read aloud'}</button><button data-a="full">Full screen</button>`:''}<button data-a="leave">${h?'End game':'Leave'}</button></div>${h?'':tabs()}</div><section class="st">${h?V[k](...a):player()}</section>${h?`<div class="row foot">${bar()}</div>`:'<div></div>'}</div>`;
  const t=$('#t');if(t){const l=Math.ceil((S.end-Date.now())/1000);t.textContent=l>0?l:'Time!'}if(key)$(key)?.focus({preventScroll:true});status()};
-const A={begin,next(){const S=G.S,r=round();S.at=null;if(r>=0){const t=tally(),reveal=()=>{S.final=r;S.from=S.i;S.i=S.st.findIndex(x=>x[0]=='drum');enter()};
+const A={begin,tab(i){tab=i;show=false;draw();scrollTo(0,0)},
+ lie(i){const [k,v]=i.split(':');lie[k]=+v;ls('lie',lie);draw()},mark(i){notes.m[i]=((notes.m[i]|0)+1)%3;ls('notes',notes);draw()},
+ next(){const S=G.S,r=round();S.at=null;if(r>=0){const t=tally(),reveal=()=>{S.final=r;S.from=S.i;S.i=S.st.findIndex(x=>x[0]=='drum');enter()};
   if(must()||!t.wait&&t.yes>t.skip)return reveal();
   if(t.yes>t.skip){S.force=r;return save()}}
  if(++S.i>=S.st.length)G.S=null;enter()},
@@ -128,6 +148,8 @@ const A={begin,next(){const S=G.S,r=round();S.at=null;if(r>=0){const t=tally(),r
  leave(_,b){if(Date.now()-sure<4000)return leave();sure=Date.now();b.textContent='Tap again'},voice(){voice=!voice;draw();say(speak())}};
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b&&!b.disabled)A[b.dataset.a](b.dataset.i,b)});
 document.addEventListener('change',e=>{if(e.target.id=='case'){G.ci=+e.target.value;save()}});
+document.addEventListener('input',e=>{const k=e.target.id;if(k=='exOwn'||k=='evOwn'){lie[k]=e.target.value;ls('lie',lie);const c=got?.c?.[myId],b=$('#script');if(c&&b)b.innerHTML=script(c)}});
+document.addEventListener('focusout',e=>{if(e.target.tagName=='TEXTAREA')setTimeout(()=>{if(me&&!typing())draw()},250)});
 document.addEventListener('submit',e=>{e.preventDefault();
  if(e.target.id=='host'){G={gid:'',rev:0,players:[],gone:[],seen:{},last:{},ci:-1,S:null};let code=ls('code');if(!code){code=newId(5);ls('code',code)}me={role:'host',code};beep(523);return open()}
  const name=$('#name').value.trim(),m=+(document.querySelector('[name=m]:checked')?.value||0);const code=hashCode_().length==5?hashCode_():($('#code')?.value||'').toUpperCase().replace(/[^A-Z]/g,'');if(code.length!=5){$('#code').focus();return $('#err').textContent='The game code is five letters.'}if(!name){$('#name').focus();return $('#err').textContent='Type your name first.'}ls('name',name);ls('m',m);me={role:'play',name,m,code};open()});
