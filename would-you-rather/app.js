@@ -55,10 +55,10 @@ const ask=()=>{const S=G.S,r=round();S.ph='vote';S.votes[S.i]={};S.end=G.secs?Da
  const used=(ls('used')||[]).filter(k=>k!=r.q.k);used.push(r.q.k);const all=pool();ls('used',all.every(q=>used.includes(q.k))?used.filter(k=>!all.some(q=>q.k==k)||k==r.q.k):used);beep(392,523);save()};
 
 const A={
- begin(){G.gid=newId(6);G.S=null;G.S={q:deal(G.n),i:0,votes:[{}],ph:'vote',end:0};ask()},
+ begin(){G.gid=newId(6);G.S=null;G.S={q:deal(ALL.length),i:0,votes:[{}],ph:'vote',end:0};ask()},
  reveal(){reveal();save()},
  next(){const S=G.S;if(S.i+1>=S.q.length){S.ph='end';beep(523,659,784,1047);return save()}S.i++;ask()},
- skip(){const S=G.S,[q]=deal(1);if(!q)return A.next();S.q[S.i]=q;G.gid=newId(6);ask()},
+ skip(){const S=G.S,[q]=deal(1);if(!q){S.votes[S.i]={};return A.next()}S.q[S.i]=q;G.gid=newId(6);ask()},
  again(){G.S=null;save()},
  kick(id){G.gone.push(id);G.players=G.players.filter(p=>p.id!=id);G.S?.votes.forEach(v=>delete v[id]);save()},
  pick(s){if(ADMIN){if(vote(HOST,+s)){beep(440);save()}return}
@@ -91,7 +91,7 @@ end:()=>{const o=odds(),P=G.players,V=G.S.votes,played=P.map(p=>({p,n:V.filter(v
  if(pairs.length&&P.length>2){const x=top(pairs,x=>x.s/x.n)[0];cards.push(['Basically the same person',names([x.a.name,x.b.name]),`Agreed on ${x.s} out of ${x.n}.`])}
  return `<section class="mid"><h1>What we learned tonight</h1>${cards.length?`<div class="awards">${cards.map(c=>`<div><p>${c[0]}</p><h2>${E(c[1])}</h2><p>${c[2]}</p></div>`).join('')}</div>`:'<p>You all agreed on everything, which is the most disturbing result possible.</p>'}</section>`}};
 const opt=(id,label,l,val)=>`<label for="${id}">${label}<select id="${id}">${l.map(([v,t])=>`<option value="${v}" ${v==val?'selected':''}>${t}</option>`).join('')}</select></label>`;
-const foot=()=>{const S=G.S;if(!S)return `<div class="bar foot">${opt('pack','Questions',[['all','The lot'],...Object.entries(PACKS).map(([k,p])=>[k,p.name])],G.pack)}${opt('n','How many',[[5,5],[10,10],[15,15],[25,25]],G.n)}${opt('secs','Time to vote',[[20,'20 seconds'],[40,'40 seconds'],[0,'No limit']],G.secs)}<span class="sp"></span><button class="go" data-a="begin" ${G.players.length<2?'disabled':''}>${G.players.length<2?'Need at least 2 people':'Start'}</button></div>`;
+const foot=()=>{const S=G.S;if(!S)return `<div class="bar foot"><b>${ALL.length} questions</b>${opt('secs','Time to vote',[[20,'20 seconds'],[40,'40 seconds'],[0,'No limit']],G.secs)}<span class="sp"></span><button class="go" data-a="begin" ${G.players.length<2?'disabled':''}>${G.players.length<2?'Need at least 2 people':'Start'}</button></div>`;
  if(S.ph=='end')return '<div class="bar foot"><span class="sp"></span><button class="go" data-a="again">Play again</button></div>';
  if(S.ph=='show')return `<div><div class="verdict" role="status"><h2>${E(verdict())}</h2></div><div class="bar foot"><span class="sp"></span><button class="go" data-a="next">${S.i+1<S.q.length?'Next question':'See the awards'}</button></div></div>`;
  const v=round().v,w=G.players.filter(p=>v[p.id]==null).length;
@@ -136,9 +136,9 @@ const open=async()=>{heard=Date.now();history.replaceState(null,'','#'+code);dra
  catch{app.innerHTML='<section class="pick"><h1>This page needs a secure link</h1><p>Open it from its https:// address.</p></section>'}};
 let live='';setInterval(()=>{if(!net)return;if(ADMIN){const l=G.players.map(p=>on(p.id)).join();if(l!=live){live=l;draw()}send()}else{tell();if(Date.now()-Math.max(heard,dialled)>9000){dialled=Date.now();net.wake(true)}}status()},3000);
 
-document.addEventListener('click',e=>{if(e.target.id=='host'){const o=ls('opts')||{};code=newId(5);G={rev:0,gid:'',players:[],gone:[],seen:{},last:{},S:null,pack:PACKS[o.pack]?o.pack:'all',n:o.n||10,secs:o.secs??40};ls('code',code);ls('boss',BOOT);ls('game',G);beep(523);return open()}
+document.addEventListener('click',e=>{if(e.target.id=='host'){const o=ls('opts')||{};code=newId(5);G={rev:0,gid:'',players:[],gone:[],seen:{},last:{},S:null,pack:'all',secs:o.secs??40};ls('code',code);ls('boss',BOOT);ls('game',G);beep(523);return open()}
  const b=e.target.closest('[data-a]');if(b&&!b.disabled)A[b.dataset.a](b.dataset.i,b)});
-document.addEventListener('change',e=>{const k=e.target.id;if(['pack','n','secs'].includes(k)){G[k]=k=='pack'?e.target.value:+e.target.value;ls('opts',{pack:G.pack,n:G.n,secs:G.secs});save()}});
+document.addEventListener('change',e=>{const k=e.target.id;if(k=='secs'){G.secs=+e.target.value;ls('opts',{secs:G.secs});save()}});
 document.addEventListener('submit',e=>{if(e.target.method=='dialog')return;e.preventDefault();
  if(e.target.id=='self'){const name=$('#selfname').value.trim();if(!name)return $('#selfname').focus();$('#selfname').value='';let nm=name,i=2;while(G.players.some(p=>p.name.toLowerCase()==nm.toLowerCase()))nm=name+' '+i++;G.players.push({id:HOST,name:nm});return save()}
  const name=$('#name').value.trim(),c=hashCode().length==5?hashCode():$('#code').value.toUpperCase().replace(/[^A-Z]/g,'');
@@ -150,6 +150,6 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState=='
 addEventListener('storage',e=>{if(ADMIN&&e.key=='wyr-boss'&&G&&ls('boss')>BOOT){net?.close();net=G=null;app.innerHTML='<section class="pick"><h1>The game is open in another tab</h1><p>You can close this one.</p></section>'}});
 
 // Refreshing picks up where this device left off.
-if(ADMIN){G=ls('game');code=ls('code');if(G&&G.pack!='all'&&!PACKS[G.pack])G.pack='all';if(G&&code){ls('boss',BOOT);open()}else{G=null;draw()}}
+if(ADMIN){G=ls('game');code=ls('code');if(G)G.pack='all';if(G&&code){ls('boss',BOOT);open()}else{G=null;draw()}}
 else if(me&&me.code==hashCode()){code=me.code;open()}else{me=null;draw()}
 }
