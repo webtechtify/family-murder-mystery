@@ -66,4 +66,4 @@ const DUEL=['Ask each other one question. Whoever laughs first looks guilty.','E
 // Up to six people are put on the spot. The killer is always one of them, mixed in at random.
 const story=(P,z)=>{const all=shuf([...P.keys()]),inn=all.filter(s=>s!=z.K),o=shuf([z.K,...inn.slice(0,5)]),pairs=[shuf([z.K,inn[0]])];if(inn.length>2)pairs.push([inn[1],inn[2]]);const du=shuf(pairs),dt=shuf(DUEL),st=[['intro'],['line'],['cards'],['state']];let c=0,sc=0;
  const clue=()=>st.push(['clue',c++]),odd=()=>{if(o.length){const s=o.pop();st.push(['odd',s],['ask',s])}},scene=()=>st.push(['scene',sc++]),duel=()=>{if(du.length)st.push(['duel',...du.pop(),dt.pop()])};
- clue();clue();odd();scene();clue();odd();duel();clue();odd();clue();st.push(['vote',0]);scene();odd();clue();odd();duel();clue();odd();scene();clue();st.push(['talk'],['vote',1],['drum'],['who'],['score']);return st};
+ clue();clue();odd();scene();clue();odd();duel();clue();st.push(['vote',0]);scene();odd();clue();odd();duel();clue();st.push(['vote',1]);odd();scene();clue();odd();clue();st.push(['talk'],['vote',2],['drum'],['who'],['score']);return st};

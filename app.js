@@ -1,5 +1,5 @@
 // admin.html runs the game and is shared to the TV. It never says who the killer is until the reveal.
-// index.html is for players and shows one thing only: their own secret role.
+// index.html is for players: their own secret role, and the voting buttons when it's time to vote.
 {
 const $=s=>document.querySelector(s),app=$('#app'),E=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const ls=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem('fmo-'+k));v===null?localStorage.removeItem('fmo-'+k):localStorage.setItem('fmo-'+k,JSON.stringify(v))}catch{return null}};
@@ -8,6 +8,7 @@ const MAX=14,MIN=3,ADMIN=document.body.dataset.role=='admin',ME=ADMIN?'admin':'m
 let myId=ls('id');   // admin and player pages keep separate notes, so one phone can do both
 if(!myId){myId=newId(12);ls('id',myId)}
 let me=ls(ME),G=null,net=null,online=0,heard=0,voice=false,ac,sure=0;
+let act=ls('act')||{};   // this player's latest vote
 let got=null,rev=0,show=false,readGid=ls('read');   // a player's phone: the last message, and which game's card was read
 const hashCode_=()=>location.hash.slice(1).toUpperCase().replace(/[^A-Z]/g,'').slice(0,5);
 
@@ -17,26 +18,33 @@ const awake=async()=>{try{if(me&&document.visibilityState=='visible')await navig
 const isHost=()=>me?.role=='host',on=id=>Date.now()-(G.seen[id]||0)<12000;
 
 // ---------- master ----------
-const cards=()=>G.S?Object.fromEntries(G.S.ids.map((id,s)=>{const k=G.S.z.card[s],o=ODD[G.S.odd[s]],imp=s==G.S.z.K;return [id,{imp,room:k.room,item:k.item,s:k.s,odd:o[0].replace('{r}',k.room),why:imp?'You have no innocent excuse. Make one up.':o[2]}]})):{};
-const packet=()=>({rev:G.rev,gid:G.gid,in:G.players.map(p=>p.id),full:G.players.length>=MAX,on:!!G.S,over:!!G.S&&['who','score'].includes(G.S.st[G.S.i][0]),c:cards()});
+// Voting. Each round people vote or skip. More votes than skips: skippers must vote, then the reveal.
+// Otherwise, including a tie, the story carries on. In the last round nobody can skip.
+const LAST=2,round=()=>G.S&&G.S.st[G.S.i][0]=='vote'?G.S.st[G.S.i][1]:-1,must=()=>round()==LAST||G.S.force===round();
+const ballot=()=>round()<0?null:{r:round(),must:must(),forced:G.S.force===round(),names:G.S.names,ms:G.S.ms};
+const tally=()=>{const v=G.S.votes[round()],a=G.S.ids.map((_,s)=>v[s]);return {a,yes:a.filter(x=>x>=0).length,skip:a.filter(x=>x===-1).length,wait:a.filter(x=>x==null||must()&&x<0).length}};
+const cast=(s,x)=>{const r=round(),v=G.S.votes[r];if(r<0||!Number.isInteger(x)||x==s||x>=G.S.names.length||x<-1||x==-1&&must()||v[s]===x)return false;v[s]=x;const t=tally();if(!t.wait&&!must()&&t.yes>t.skip&&t.skip)G.S.force=r;return true};
+const cards=()=>G.S?Object.fromEntries(G.S.ids.map((id,s)=>{const k=G.S.z.card[s],o=ODD[G.S.odd[s]],imp=s==G.S.z.K;return [id,{imp,self:s,pick:G.S.votes[round()]?.[s]??null,room:k.room,item:k.item,s:k.s,odd:o[0].replace('{r}',k.room),why:imp?'You have no innocent excuse. Make one up.':o[2]}]})):{};
+const packet=()=>({rev:G.rev,gid:G.gid,in:G.players.map(p=>p.id),full:G.players.length>=MAX,on:!!G.S,over:!!G.S&&['who','score'].includes(G.S.st[G.S.i][0]),v:ballot(),c:cards()});
 const send=()=>net?.send(packet());
 const save=()=>{G.rev=Math.max((G.rev||0)+1,Date.now());ls('game',G);send();draw()};
 const fromPlayer=m=>{if(!m||typeof m.id!='string'||m.n<=(G.last[m.id]||0))return;G.last[m.id]=m.n;const was=on(m.id);G.seen[m.id]=Date.now();let ch=!was;
  if(!G.players.some(x=>x.id==m.id)&&!G.S&&!G.gone.includes(m.id)&&G.players.length<MAX){const base=String(m.name||'').trim().slice(0,16)||'Player';let nm=base,i=2;while(G.players.some(x=>x.name.toLowerCase()==nm.toLowerCase()))nm=base+' '+i++;
   let k=(m.m|0)%14;while(G.players.some(x=>x.m==k))k=(k+1)%14;G.players.push({id:m.id,name:nm,m:k});ch=true;beep(523,659)}
  const s=G.S?G.S.ids.indexOf(m.id):-1;if(s>=0&&m.read==G.gid&&!G.S.read[s])G.S.read[s]=ch=true;
+ if(s>=0&&m.act?.gid==G.gid&&m.act.r===round()&&cast(s,m.act.v))ch=true;
  if(ch)save()};
-const begin=()=>{const ps=G.players,names=ps.map(p=>p.name),c=G.ci<0?R(CASES.length):G.ci,z=make(names,c);G.gid=newId(8);G.S={c,z,names,ids:ps.map(p=>p.id),ms:ps.map(p=>p.m),odd:shuf([...ODD.keys()]).slice(0,ps.length),st:story(names,z),i:0,end:0,read:{},votes:[{},{}],feel:{}};enter()};
+const begin=()=>{const ps=G.players,names=ps.map(p=>p.name),c=G.ci<0?R(CASES.length):G.ci,z=make(names,c);G.gid=newId(8);G.S={c,z,names,ids:ps.map(p=>p.id),ms:ps.map(p=>p.m),odd:shuf([...ODD.keys()]).slice(0,ps.length),st:story(names,z),i:0,end:0,read:{},votes:[{},{},{}],force:null,final:null,from:0,at:null,feel:{}};enter()};
 const enter=()=>{const S=G.S;if(S){const k=S.st[S.i][0];S.end=Date.now()+({ask:30,duel:60}[k]||120)*1000;k=='scene'?beep(147,139,131):k=='clue'||k=='odd'||k=='duel'?beep(392,311):k=='drum'?beep(196,185,175,165):k=='who'?beep(523,392,311,196):0}save();scrollTo(0,0);$('[data-a=next]')?.focus({preventScroll:true});say(speak())};
-const caught=()=>{const v=Object.values(G.S.votes[1]),n=G.S.ids.map((_,s)=>v.filter(x=>x===s).length);return n.every((x,s)=>s==G.S.z.K||x<n[G.S.z.K])};
-const scores=()=>{const S=G.S,K=S.z.K,[a,b]=S.votes,c=caught();return S.names.map((n,s)=>[n,s==K?S.ids.filter((_,i)=>i!=K&&b[i]!==K).length:(a[s]===K?1:0)+(b[s]===K?2:0)+(c?1:0)]).sort((x,y)=>y[1]-x[1])};
+const caught=()=>{const v=Object.values(G.S.votes[G.S.final??LAST]),n=G.S.ids.map((_,s)=>v.filter(x=>x===s).length);return n.every((x,s)=>s==G.S.z.K||x<n[G.S.z.K])};
+const scores=()=>{const S=G.S,K=S.z.K,f=S.final??LAST,b=S.votes[f],c=caught();return S.names.map((n,s)=>[n,s==K?S.ids.filter((_,i)=>i!=K&&b[i]!==K).length:(b[s]===K?3-f:0)+(c?1:0),S.names[b[s]]]).sort((x,y)=>y[1]-x[1])};
 
 // ---------- connection ----------
 let n=0;const local=()=>!ADMIN&&me&&ls('code')==me.code&&!!ls('game');   // the admin page is on this same phone
 const fromHere=()=>{const m=ls('here');if(m&&G){ls('here',null);fromPlayer(m)}};
 const readHere=()=>{const g=ls('game');if(!g)return;G=g;const p=packet();G=null;online=1;receive(p)};
-const tell=()=>{const m={id:myId,n:n=Math.max(n+1,Date.now()),name:me.name,m:me.m,read:readGid};if(local()){ls('here',m);readHere()}else net?.send(m)};
-const receive=m=>{if(!m||typeof m.rev!='number')return;heard=Date.now();if(m.rev<rev)return status();const fresh=m.rev>rev,g=got?.gid;rev=m.rev;got=m;if(g!=m.gid)show=false;if(fresh)draw();status()};
+const tell=()=>{const m={id:myId,n:n=Math.max(n+1,Date.now()),name:me.name,m:me.m,read:readGid,act};if(local()){ls('here',m);readHere()}else net?.send(m)};
+const receive=m=>{if(!m||typeof m.rev!='number')return;heard=Date.now();if(m.rev<rev)return status();const fresh=m.rev>rev,g=got?.gid;rev=m.rev;got=m;if(g!=m.gid||m.v)show=false;if(fresh)draw();status()};
 const open=async()=>{ls(ME,me);rev=0;got=null;heard=Date.now();history.replaceState(null,'','#'+me.code);draw();awake();
  if(local()){net={send(){},wake(){},close(){}};online=1;return tell()}
  try{net=await connect(me.code,isHost(),m=>isHost()?G&&fromPlayer(m):me&&receive(m),k=>{online=k;if(k&&me)isHost()?send():tell();status()})}catch{app.innerHTML='<section class="pick"><h1>This page needs a secure link</h1><p>Open it from the https:// address on GitHub.</p></section>'}};
@@ -67,21 +75,30 @@ duel:(a,b,t)=>`<h1>${E(G.S.names[a])} and ${E(G.S.names[b])}, stand up</h1><div 
 odd:s=>pap('Something doesn’t add up',oddText(s)),
 ask:s=>`<div class="hot"><div class="big">${mask(G.S.ms[s])}</div><div><h1>${E(G.S.names[s])}, ${E(ODD[G.S.odd[s]][1])}</h1><p class="tx">Talk your way out of it.</p></div></div><p class="tm" id="t"></p><div class="two">${[['ok','Convincing'],['no','Fishy']].map(([k,t])=>`<button data-a="feel" data-i="${k}" class="${G.S.feel[s]==k?'on':''}" aria-pressed="${G.S.feel[s]==k}">${t}</button>`).join('')}</div>`,
 talk:()=>`<h1>Time to argue</h1><p class="tx">Share what only you know. One of you has the evidence that settles it, and one of you is making it up.</p><p class="tm" id="t"></p>`,
-vote:r=>{const S=G.S,v=S.votes[r],w=S.names.findIndex((_,i)=>v[i]==null),done=S.names.map((p,i)=>v[i]==null?'':`<button class="tiny" data-a="unvote" data-i="${i}">Change ${E(p)}</button>`).join('');
- return `${w<0?`<h1>All votes are in</h1>${row(null,i=>`<small>picked ${E(S.names[v[i]])}</small>`)}`:`<h1>${E(S.names[w])}, who did it?</h1><div class="choice">${S.names.map((p,i)=>i==w?'':`<button data-a="vote" data-i="${i}">${mask(S.ms[i])}<span>${E(p)}${feel(i)?`<small class="${S.feel[i]}">${feel(i)}</small>`:''}</span></button>`).join('')}</div>`}<div class="row" style="justify-content:center">${done}</div>${w<0?'':log()}`},
+vote:r=>{const S=G.S,t=tally(),N=S.names;
+ if(S.at!=null)return `<h1>${E(N[S.at])}, who did it?</h1><div class="choice">${N.map((p,i)=>i==S.at?'':`<button data-a="castFor" data-i="${i}">${mask(S.ms[i])}<span>${E(p)}</span></button>`).join('')}${must()?'':'<button data-a="castFor" data-i="-1">Skip, keep playing</button>'}</div><button class="tiny" data-a="castFor" data-i="x">Cancel</button>`;
+ const late=t.a.map((x,i)=>x==null||must()&&x<0?N[i]:'').filter(Boolean),people=late.length>1?late.slice(0,-1).join(', ')+' and '+late.at(-1):late[0];
+ const head=S.force===r&&t.wait?'The majority has voted':must()?(t.wait?'Final vote':'All votes are in'):t.wait?'Vote or keep playing?':t.yes>t.skip?'Everyone has voted':'The story goes on';
+ const info=S.force===r&&t.wait?`${people}, you skipped, but now you have to vote.`:t.wait?`Choose on your phone. Waiting for ${people}.`:must()||t.yes>t.skip?'Time to find out who did it.':`${t.yes} voted, ${t.skip} skipped. ${t.yes==t.skip?'It’s a tie, so you':'You'} keep playing.`;
+ return `<h1>${head}</h1><p class="tx">${E(info)}</p>${row(t.a.map((x,i)=>!late.includes(N[i])),i=>`<small>${late.includes(N[i])?'Waiting':t.a[i]<0?'Skipped':'Voted'}</small>${late.includes(N[i])?`<button class="tiny" data-a="voteHere" data-i="${i}">Vote here</button>`:''}`)}${log()}`},
 drum:()=>`<h1>The murderer is…</h1><p class="tx">Take one last look around the room.</p>`,
 who:()=>{const z=G.S.z,N=G.S.names,f=G.S.feel[z.K];return `<div class="hot"><div class="big">${mask(G.S.ms[z.K])}</div><div><h1>${E(N[z.K])} did it, ${caught()?'and got caught!':'and got away with it!'}</h1><p class="tx">${cap(z.room)}, with ${E(z.item)}. ${E(z.mot)}${f?` You all thought their excuse was ${f=='ok'?'convincing':'fishy'}.`:''}</p><p class="tx" style="margin-top:.6em">${E(N[z.key])} had the evidence that settled it: “${E(z.proof)}” That ruled out ${E(N[z.d])}.</p></div></div>`},
-score:()=>`<h1>${caught()?'The family wins':E(G.S.names[G.S.z.K])+' fooled you'}</h1><div class="rk">${scores().map(r=>`<div><span>${E(r[0])}</span><b>${r[1]}</b></div>`).join('')}</div>`};
-const speak=()=>{if(!G?.S)return '';const S=G.S,[k,a]=S.st[S.i],C=CASES[S.c];return {intro:()=>C.t+'. '+C.i+' One of you did it.',line:()=>'Meet the suspects. '+S.names.join(', '),cards:()=>'Check your phones. Your secret role is ready.',state:()=>'Where were you all?',clue:()=>S.z.cl[a],scene:()=>'Meanwhile. '+C.s[a],duel:()=>S.names[a]+' and '+S.names[S.st[S.i][2]]+', stand up. '+S.st[S.i][3],odd:()=>oddText(a),ask:()=>S.names[a]+', '+ODD[S.odd[a]][1],talk:()=>'Time to argue.',vote:()=>a?'Final accusation.':'Who do you suspect?',drum:()=>'The murderer is',who:()=>S.names[S.z.K]+' did it, '+(caught()?'and got caught!':'and got away with it!'),score:()=>''}[k]()};
-const NEXT={intro:'Meet the suspects',line:'Send out the secret roles',cards:'Everyone’s ready',state:'First clue',clue:'Next',ask:'Next',scene:'Carry on',duel:'Next',talk:'Make your accusations',vote:'Lock in the votes',drum:'Unmask them',who:'See the scores',score:'Play again'};
+score:()=>`<h1>${caught()?'The family wins':E(G.S.names[G.S.z.K])+' fooled you'}</h1><div class="rk">${scores().map(r=>`<div><span>${E(r[0])} <small>${r[2]?'accused '+E(r[2]):'didn’t vote'}</small></span><b>${r[1]}</b></div>`).join('')}</div>`};
+const speak=()=>{if(!G?.S)return '';const S=G.S,[k,a]=S.st[S.i],C=CASES[S.c];return {intro:()=>C.t+'. '+C.i+' One of you did it.',line:()=>'Meet the suspects. '+S.names.join(', '),cards:()=>'Check your phones. Your secret role is ready.',state:()=>'Where were you all?',clue:()=>S.z.cl[a],scene:()=>'Meanwhile. '+C.s[a],duel:()=>S.names[a]+' and '+S.names[S.st[S.i][2]]+', stand up. '+S.st[S.i][3],odd:()=>oddText(a),ask:()=>S.names[a]+', '+ODD[S.odd[a]][1],talk:()=>'Time to argue.',vote:()=>a==LAST?'Final vote. Choose on your phones.':'Vote on your phones, or skip to keep playing.',drum:()=>'The murderer is',who:()=>S.names[S.z.K]+' did it, '+(caught()?'and got caught!':'and got away with it!'),score:()=>''}[k]()};
+const NEXT={intro:'Meet the suspects',line:'Send out the secret roles',cards:'Everyone’s ready',state:'First clue',clue:'Next',ask:'Next',scene:'Carry on',duel:'Next',talk:'Final vote',drum:'Unmask them',who:'See the scores',score:'Play again'};
 const bar=()=>{if(!G.S){const l=G.players.length;return `<select id="case" aria-label="Choose a mystery"><option value="-1">Surprise mystery</option>${CASES.map((c,i)=>`<option value="${i}" ${i==G.ci?'selected':''}>${c.t}</option>`).join('')}</select><button class="go" data-a="begin" ${l<MIN?'disabled':''}>${l<MIN?`Need at least ${MIN} players`:'Start the mystery'}</button>`}
- const S=G.S,[k,a]=S.st[S.i],w=k=='cards'?S.ids.filter((_,s)=>!S.read[s]).length:k=='vote'?S.ids.filter((_,s)=>S.votes[a][s]==null).length:0;
- return `${S.i?'<button data-a="back">Back</button>':''}<button class="go" data-a="next">${w?`Skip waiting (${w} to go)`:k=='odd'?'Ask '+E(S.names[a]):NEXT[k]}</button>`};
+ const S=G.S,[k,a]=S.st[S.i],w=k=='cards'?S.ids.filter((_,s)=>!S.read[s]).length:k=='vote'?tally().wait:0,t=k=='vote'&&tally();
+ return `${S.i?'<button data-a="back">Back</button>':''}<button class="go" data-a="next">${w&&k=='vote'?`Don’t wait (${w} to go)`:t?(must()||t.yes>t.skip?'Unmask the murderer':'Carry on playing'):w?`Skip waiting (${w} to go)`:k=='odd'?'Ask '+E(S.names[a]):NEXT[k]}</button>`};
 
 // ---------- player's phone ----------
+const ballotHTML=c=>{const v=got.v,mine=act.gid==got.gid&&act.r===v.r?act.v:null,x=mine??(changing()?null:c.pick),done=x!=null&&!(v.must&&x<0);
+ if(done)return `<h1>${x<0?'You skipped':'You picked '+E(v.names[x])}</h1><p class="tx">${x<0?'If most people vote, you’ll have to vote too.':'Your vote stays secret until the end.'} Look at the TV.</p><button data-a="change">Change my mind</button>`;
+ return `<h1>${v.forced?'You have to vote now':'Who did it?'}</h1><p class="tx">${v.forced?'Most people have voted, so it’s time to choose.':v.must?'This is the final vote. Everyone has to choose.':'Vote now if you’re sure, or skip to hear more of the story.'}</p><div class="choice">${v.names.map((p,i)=>i==c.self?'':`<button data-a="pick" data-i="${i}">${mask(v.ms[i])}<span>${E(p)}</span></button>`).join('')}${v.must?'':'<button data-a="pick" data-i="-1" class="skip">Skip, keep playing</button>'}</div>`};
+const changing=()=>act.change===got.gid+got.v.r;
 const player=()=>{const c=got?.c?.[myId];
  if(!got)return '<h1>Joining…</h1>';
  if(c&&got.over)return '<h1>The secret is out</h1><p class="tx">Look at the TV. If you play again, your new role will appear here.</p>';
+ if(c&&got.v)return ballotHTML(c);
  if(c)return show?`<div class="pap card"><h2>${c.imp?'You are the killer':'You are innocent'}</h2><p>${c.imp?'You did it. Don’t get caught.':'One of the others did it. Find them.'}</p><dl><dt>You were</dt><dd>${E(c.room)}</dd><dt>You had</dt><dd>${E(c.item)}</dd><dt>What happened there</dt><dd>${E(c.odd)}</dd><dt>${c.imp?'Your excuse':'The real reason'}</dt><dd>${E(c.why)}</dd><dt>${c.imp?'Your trick':'Only you know'}</dt><dd>${E(c.s)}</dd></dl></div><button class="go" data-a="show">Hide my role</button>`:`<h1>${E(me.name)}, your secret role is ready</h1><p class="tx">${local()?'This phone also runs the main screen. Stop sharing it to the TV before you look.':'Make sure nobody can see your phone.'}</p><button class="go" data-a="show">Show my role</button>`;
  if(got.on)return '<h1>A game is already going</h1><p class="tx">You can join when the next one starts.</p>';
  if(local()&&!got.in.includes(myId))return '<h1>Nearly there</h1><p class="tx">Go back to the main screen on this phone and you’ll be added. Then come back here for your role.</p>';
@@ -94,10 +111,16 @@ const landing=()=>`<div class="home">${sky}<section class="pick">${ADMIN?`<form 
  :`<form id="join">${hashCode_().length==5?'':'<label for="code">Game code<input id="code" class="code" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>'}<label for="name">Your name<input id="name" maxlength="16" autocomplete="off" value="${E(ls('name')||'')}"></label><fieldset class="animals"><legend>Pick your disguise</legend>${MASK.map((_,i)=>`<label><input type="radio" name="m" value="${i}" aria-label="Disguise ${i+1}" ${i==(ls('m')??0)?'checked':''}>${mask(i)}</label>`).join('')}</fieldset><p id="err" role="alert" style="margin:0"></p><button class="go">Get my secret role</button></form>`}</section></div>`;
 const draw=()=>{if(!me){app.innerHTML=landing();return}
  const h=isHost(),S=G?.S,[k,...a]=S?S.st[S.i]:['lobby'],f=document.activeElement?.dataset,key=f?.a&&`[data-a="${f.a}"]${f.i!=null?`[data-i="${f.i}"]`:''}`;
- app.innerHTML=`<div class="play ${h?'master':'phone'}"><div><p class="warn" id="net" role="status" hidden></p><div class="row top"><span>${h&&S?E(CASES[S.c].t):'Family murder mystery'}</span><span class="sp"></span>${h?`<button data-a="voice">${voice?'Stop reading aloud':'Read aloud'}</button>`:''}<button data-a="leave">${h?'End game':'Leave'}</button></div></div><section class="st">${h?V[k](...a):player()}</section>${h?`<div class="row foot">${bar()}</div>`:'<div></div>'}</div>`;
+ app.innerHTML=`<div class="play ${h?'master':'phone'}"><div><p class="warn" id="net" role="status" hidden></p><div class="row top"><span>${h&&S?E(CASES[S.c].t):'Family murder mystery'}</span><span class="sp"></span>${h?`<button data-a="voice">${voice?'Stop reading aloud':'Read aloud'}</button><button data-a="full">Full screen</button>`:''}<button data-a="leave">${h?'End game':'Leave'}</button></div></div><section class="st">${h?V[k](...a):player()}</section>${h?`<div class="row foot">${bar()}</div>`:'<div></div>'}</div>`;
  const t=$('#t');if(t){const l=Math.ceil((S.end-Date.now())/1000);t.textContent=l>0?l:'Time!'}if(key)$(key)?.focus({preventScroll:true});status()};
-const A={begin,next(){const S=G.S;if(++S.i>=S.st.length)G.S=null;enter()},back(){G.S.i--;enter()},kick(i){G.gone.push(i);G.players=G.players.filter(p=>p.id!=i);save()},
- vote(i){const v=G.S.votes[G.S.st[G.S.i][1]],w=G.S.names.findIndex((_,j)=>v[j]==null);if(w>=0&&w!=i)v[w]=+i;beep(440);save()},unvote(i){delete G.S.votes[G.S.st[G.S.i][1]][i];save()},
+const A={begin,next(){const S=G.S,r=round();S.at=null;if(r>=0){const t=tally(),reveal=()=>{S.final=r;S.from=S.i;S.i=S.st.findIndex(x=>x[0]=='drum');enter()};
+  if(must()||!t.wait&&t.yes>t.skip)return reveal();
+  if(t.yes>t.skip){S.force=r;return save()}}
+ if(++S.i>=S.st.length)G.S=null;enter()},
+ back(){const S=G.S;S.at=null;S.i=S.st[S.i][0]=='drum'?S.from:S.i-1;enter()},
+ voteHere(i){G.S.at=+i;save()},castFor(i){const s=G.S.at;G.S.at=null;if(i!='x'&&cast(s,+i))beep(440);save()},
+ pick(i){act={gid:got.gid,r:got.v.r,v:+i};ls('act',act);tell();draw()},change(){act={change:got.gid+got.v.r};ls('act',act);draw()},
+ full(){try{(document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()).catch(()=>{})}catch{}},kick(i){G.gone.push(i);G.players=G.players.filter(p=>p.id!=i);save()},
  feel(i){const s=G.S.st[G.S.i][1];G.S.feel[s]=G.S.feel[s]==i?undefined:i;save()},
  show(){show=!show;if(show&&readGid!=got.gid){readGid=got.gid;ls('read',readGid);tell()}draw()},
  mine(){const a=document.createElement('a');a.href=link();a.target='_blank';a.rel='noopener';a.click()},
@@ -112,6 +135,6 @@ addEventListener('hashchange',()=>{const c=hashCode_();if(isHost())return histor
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState=='hidden'){if(show){show=false;draw()}return}net?.wake();awake();if(me&&net){if(isHost()){fromHere();send()}else tell()}});
 addEventListener('storage',e=>{if(e.key=='fmo-here'&&isHost())fromHere();if(e.key=='fmo-game'&&local())readHere()});
 // pick up where this phone left off
-{const c=hashCode_();if(me?.role=='play'&&c!=me.code)me=null;if(me?.role=='host'){G=ls('game');if(!G)me=null}
+{const c=hashCode_();if(me?.role=='play'&&c!=me.code)me=null;if(me?.role=='host'){G=ls('game');if(!G)me=null;else if(G.S&&!('force' in G.S))G.S=null}
  if(me)open();else draw()}
 }

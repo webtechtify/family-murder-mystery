@@ -69,3 +69,8 @@ span.ok::after{content:" ✓";color:#ffb46b}.off{opacity:.45}
 .tell{font-size:clamp(23px,3vw,58px)!important;color:#fff!important}.face{display:flex;align-items:center;justify-content:center;gap:5vw}.face svg{width:min(26vh,28vw)}.face svg:last-child{scale:-1 1}
 .many .s{flex:0 1 150px;font-size:clamp(15px,1.3vw,24px)}.many .s svg{width:min(6vw,9vh);min-width:40px}
 @media(max-height:520px) and (orientation:landscape){.master .many{flex-wrap:wrap}.master .many .s{flex:0 0 106px;font-size:14px;padding:4px}.master .many .s svg{width:30px;min-width:0}.master .many .s small{font-size:13px;line-height:1.15}.face svg{width:96px}.master .tell{font-size:24px!important}}
+.skip{background:none!important;box-shadow:inset 0 0 0 2px var(--li);justify-content:center}.rk small{font-size:.65em;font-weight:500}
+.top button{white-space:nowrap}
+@media(max-height:520px) and (orientation:landscape){.master .top button{padding-inline:12px;font-size:15px}}
+@media(max-width:480px){.master .top{gap:8px}.master .top button{font-size:14px;padding-inline:10px}}
+.s.off{opacity:1}.s.off>svg,.s.off>span{opacity:.45}.s .tiny{background:var(--dk)}
