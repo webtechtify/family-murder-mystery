@@ -28,7 +28,7 @@ Third-party code in `vendor/`: [MQTT.js](https://github.com/mqttjs/MQTT.js) (MIT
 
 # Would you rather
 
-A rude voting game for adults, 2 to 40 people, in the `would-you-rather/` folder. It works the same way as the mystery.
+A funny voting game for grown-ups, 2 to 40 people, in the `would-you-rather/` folder. It works the same way as the mystery.
 
 - **Main screen:** your page address with `would-you-rather/admin.html` on the end. Share it to the TV.
 - **Voters:** scan the QR code on the main screen, or tap the link you share.

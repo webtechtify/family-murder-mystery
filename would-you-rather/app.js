@@ -18,8 +18,8 @@ const awake=async()=>{try{if(document.visibilityState=='visible')await navigator
 // ---------- pictures ----------
 const face=(x,y,c,sly)=>`<g fill="${c}"><ellipse cx="${x-24}" cy="${y}" rx="7" ry="9"/>${sly?`<path d="M${x+14} ${y+2}q11-9 22 0" fill="none" stroke="${c}" stroke-width="6" stroke-linecap="round"/>`:`<ellipse cx="${x+24}" cy="${y}" rx="7" ry="9"/>`}</g><path d="M${x-18} ${y+22}q${sly?24:18} ${sly?20:22} ${sly?40:36} ${sly?-4:0}" fill="none" stroke="${c}" stroke-width="6" stroke-linecap="round"/>`;
 const FRUIT=[
-`<svg class="fruit" viewBox="0 0 220 220" aria-hidden="true"><path d="M110 44C70 18 14 52 14 116c0 60 50 96 96 96s96-36 96-96c0-64-56-98-96-72z" fill="#ff6f52"/><path d="M110 44c40-26 96 8 96 72 0 60-50 96-96 96 46-26 44-120 0-168z" fill="#e2503f"/><path d="M40 82q14-26 40-28" fill="none" stroke="#ffc3a4" stroke-width="10" stroke-linecap="round"/><path d="M110 46Q112 20 128 8" fill="none" stroke="#5a3320" stroke-width="8" stroke-linecap="round"/><path d="M116 34q36-34 78-12-34 32-78 12z" fill="#7fae3a"/>${face(102,122,'#260b2c')}</svg>`,
-`<svg class="fruit" viewBox="0 0 220 220" aria-hidden="true"><path d="M112 48c-34 6-42 40-56 70-20 40-8 92 52 94 66 2 86-48 72-92-10-32-22-76-68-72z" fill="#9a4fc0"/><path d="M112 48c46-4 58 40 68 72 14 44-6 94-72 92 48-14 58-92 4-164z" fill="#7a359f"/><path d="M74 122q6-26 20-46" fill="none" stroke="#d6a4ee" stroke-width="10" stroke-linecap="round"/><path d="M66 62q18-34 48-30 38-2 52 34-16 0-24-8-6 14-22 16-12-6-18-16-14 12-36 4z" fill="#7fae3a"/><path d="M112 36q-4-20 12-32" fill="none" stroke="#5f8a26" stroke-width="12" stroke-linecap="round"/>${face(114,134,'#fff3e8',1)}</svg>`];
+`<svg class="fruit" viewBox="0 0 220 220" aria-hidden="true"><path d="M158 92h16q36 0 36 38t-40 40h-14" fill="none" stroke="#c9e4e2" stroke-width="16"/><path d="M22 66h146v96q0 46-46 46H68q-46 0-46-46z" fill="#fff"/><path d="M128 66h40v96q0 46-46 46h-18q24-14 24-52z" fill="#c9e4e2"/><ellipse cx="95" cy="66" rx="73" ry="17" fill="#fff"/><ellipse cx="95" cy="67" rx="62" ry="11" fill="#a85a2a"/><path d="M70 42q-12-12 0-22t0-18M112 42q-12-12 0-22t0-18" fill="none" stroke="#fff3e8" stroke-width="8" stroke-linecap="round"/>${face(88,126,'#260b2c')}</svg>`,
+`<svg class="fruit" viewBox="0 0 220 220" aria-hidden="true"><path d="M46 44h128l-14 156q-1 10-11 10H71q-10 0-11-10z" fill="#f5a623"/><path d="M134 44h40l-14 156q-1 10-11 10h-29z" fill="#d98512"/><path d="M66 92l7 84" stroke="#ffd98a" stroke-width="9" stroke-linecap="round"/><path d="M38 58q-8-26 18-30 8-24 34-16 20-16 40 0 28-8 34 16 26 6 18 30-4 14-20 10-8 24-24 14-6-10-14-12-10 10-24 0-10 8-24 0-32 8-38-12z" fill="#fff3e8"/>${face(110,128,'#260b2c',1)}</svg>`];
 
 // ---------- main screen: the game ----------
 let G=null,code='';
@@ -76,7 +76,7 @@ const chip=(p,c='')=>`<li class="${c} ${on(p.id)?'':'off'}">${E(p.name)}</li>`;
 const verdict=()=>{const v=round().v,[a,b]=count(v),n=a+b;if(!n)return 'Nobody voted. Cowards.';if(n==1)return 'One vote. A landslide.';if(a==b)return 'Dead even. Fight it out.';if(!a||!b)return 'Everyone agrees. Worrying.';
  if(Math.min(a,b)==1){const s=a<b?0:1,p=G.players.find(p=>v[p.id]===s);return p.name+', explain yourself.'}return 'The room has spoken. The room needs help.'};
 const TV={
-lobby:()=>{const me=G.players.find(p=>p.id==HOST);return `<section class="mid"><div class="lobby"><div>${qr()}</div><div><h1>Scan to vote</h1><p>Adults only. Everyone votes on their own phone, then the screen shows who picked what.</p>
+lobby:()=>{const me=G.players.find(p=>p.id==HOST);return `<section class="mid"><div class="lobby"><div>${qr()}</div><div><h1>Scan to vote</h1><p>Everyone votes on their own phone, then the screen shows who picked what.</p>
 <ul class="chips">${G.players.map(p=>`<li class="${on(p.id)?'':'off'}">${E(p.name)}<button class="tiny" data-a="kick" data-i="${E(p.id)}" aria-label="Remove ${E(p.name)}">Remove</button></li>`).join('')||'<li>Nobody’s in yet</li>'}</ul>
 <div class="row"><button data-a="share">Share the link</button><span>Code ${E(code)}</span></div>
 ${me?'<p>You’ll vote by tapping this screen.</p>':'<form id="self" class="row"><input id="selfname" maxlength="16" placeholder="Your name" aria-label="Your name" autocomplete="off"><button>I’ll vote on this screen</button></form>'}</div></div></section>`},
@@ -88,7 +88,7 @@ end:()=>{const o=odds(),P=G.players,V=G.S.votes,played=P.map(p=>({p,n:V.filter(v
  if(hi.length&&hi[0].o){cards.push(['Weirdest in the room',names(hi.map(x=>x.p.name)),`Outvoted ${hi[0].o} ${hi[0].o==1?'time':'times'}. Seek help.`]);
   const lo=top(played,x=>x.n>=V.length/2?-x.o/x.n:-9);if(lo.length<played.length)cards.push(['Suspiciously normal',names(lo.map(x=>x.p.name)),lo[0].o?`Only outvoted ${lo[0].o} ${lo[0].o==1?'time':'times'}. What are they hiding?`:'Never outvoted once. What are they hiding?'])}
  const pairs=[];P.forEach((a,i)=>P.slice(i+1).forEach(b=>{const both=V.filter(v=>a.id in v&&b.id in v),s=both.filter(v=>v[a.id]==v[b.id]).length;if(both.length>=3&&s)pairs.push({a,b,s,n:both.length})}));
- if(pairs.length&&P.length>2){const x=top(pairs,x=>x.s/x.n)[0];cards.push(['Should get a room',names([x.a.name,x.b.name]),`Agreed on ${x.s} out of ${x.n}.`])}
+ if(pairs.length&&P.length>2){const x=top(pairs,x=>x.s/x.n)[0];cards.push(['Basically the same person',names([x.a.name,x.b.name]),`Agreed on ${x.s} out of ${x.n}.`])}
  return `<section class="mid"><h1>What we learned tonight</h1>${cards.length?`<div class="awards">${cards.map(c=>`<div><p>${c[0]}</p><h2>${E(c[1])}</h2><p>${c[2]}</p></div>`).join('')}</div>`:'<p>You all agreed on everything, which is the most disturbing result possible.</p>'}</section>`}};
 const opt=(id,label,l,val)=>`<label for="${id}">${label}<select id="${id}">${l.map(([v,t])=>`<option value="${v}" ${v==val?'selected':''}>${t}</option>`).join('')}</select></label>`;
 const foot=()=>{const S=G.S;if(!S)return `<div class="bar foot">${opt('pack','Questions',[['all','The lot'],...Object.entries(PACKS).map(([k,p])=>[k,p.name])],G.pack)}${opt('n','How many',[[5,5],[10,10],[15,15],[25,25]],G.n)}${opt('secs','Time to vote',[[20,'20 seconds'],[40,'40 seconds'],[0,'No limit']],G.secs)}<span class="sp"></span><button class="go" data-a="begin" ${G.players.length<2?'disabled':''}>${G.players.length<2?'Need at least 2 people':'Start'}</button></div>`;
@@ -118,8 +118,8 @@ const phone=()=>{if(!got||!got.full&&!got.in.includes(myId))return '<section cla
 
 // ---------- drawing ----------
 const home=()=>`<div class="home"><div class="poster"><div>${FRUIT[0]}</div><div>${FRUIT[1]}</div><span class="or">or</span></div><section class="pick"><h1>Would you rather</h1>${ADMIN
- ?'<p>Share this screen to the TV and run the game from here. Adults only.</p><button class="go" id="host">Open the main screen</button>'
- :`<form id="join">${hashCode().length==5?'':'<label for="code">Game code<input id="code" class="code" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>'}<label for="name">Your name<input id="name" maxlength="16" autocomplete="off" value="${E(ls('name')||'')}"></label><p class="err" id="err" role="alert">${E(note)}</p><button class="go">I’m over 18, let me vote</button></form>`}</section></div>`;
+ ?'<p>Share this screen to the TV and run the game from here.</p><button class="go" id="host">Open the main screen</button>'
+ :`<form id="join">${hashCode().length==5?'':'<label for="code">Game code<input id="code" class="code" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>'}<label for="name">Your name<input id="name" maxlength="16" autocomplete="off" value="${E(ls('name')||'')}"></label><p class="err" id="err" role="alert">${E(note)}</p><button class="go">Let me vote</button></form>`}</section></div>`;
 const draw=()=>{if(ADMIN?!G:!me){app.innerHTML=home();return}
  const S=G?.S,a=document.activeElement,key=a?.id?'#'+a.id:a?.dataset?.a&&`[data-a="${a.dataset.a}"]${a.dataset.i!=null?`[data-i="${a.dataset.i}"]`:''}`,typed=$('#selfname')?.value;
  app.innerHTML=`<div class="play ${ADMIN?'tv':'phone'}"><div><p class="warn" id="net" role="status" hidden></p><div class="bar"><b>${ADMIN&&S&&S.ph!='end'?`Question ${S.i+1} of ${S.q.length}: would you rather…`:'Would you rather…'}</b><span class="sp"></span>${ADMIN&&S?.ph=='vote'&&S.end?'<span class="tm" id="t"></span>':''}${ADMIN&&S?'<button class="tiny" data-a="invite">Invite</button>':''}<button class="tiny" data-a="leave">${ADMIN?'End game':'Leave'}</button></div></div>${ADMIN?TV[S?S.ph:'lobby']():phone()}${ADMIN?foot():'<div></div>'}</div>`;
@@ -150,6 +150,6 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState=='
 addEventListener('storage',e=>{if(ADMIN&&e.key=='wyr-boss'&&G&&ls('boss')>BOOT){net?.close();net=G=null;app.innerHTML='<section class="pick"><h1>The game is open in another tab</h1><p>You can close this one.</p></section>'}});
 
 // Refreshing picks up where this device left off.
-if(ADMIN){G=ls('game');code=ls('code');if(G&&code){ls('boss',BOOT);open()}else{G=null;draw()}}
+if(ADMIN){G=ls('game');code=ls('code');if(G&&G.pack!='all'&&!PACKS[G.pack])G.pack='all';if(G&&code){ls('boss',BOOT);open()}else{G=null;draw()}}
 else if(me&&me.code==hashCode()){code=me.code;open()}else{me=null;draw()}
 }
