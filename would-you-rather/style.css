@@ -1,7 +1,7 @@
 :root{color-scheme:light;--peach:#ff9e78;--peach-d:#ee7a55;--aub:#4a1d5e;--aub-d:#35123f;--ink:#260b2c;--milk:#fff3e8;--butter:#ffd84d;--leaf:#7fae3a}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
-html,body,#app{height:100%}
+html,body,#app{height:100%}html{overscroll-behavior:none}
 body{margin:0;background:var(--milk);color:var(--ink);font:600 17px/1.45 'Nunito Sans',system-ui,sans-serif;overflow-x:clip;-webkit-text-size-adjust:100%}
 h1,h2,.pct,.or{font-family:'Titan One','Arial Black',sans-serif;font-weight:400;line-height:1.08;margin:0;text-wrap:balance}
 h1{font-size:clamp(32px,5vw,60px)}h2{font-size:clamp(22px,2.6vw,34px)}p{margin:0}
@@ -66,3 +66,13 @@ dialog{border:0;border-radius:22px;padding:24px;width:min(90vw,440px);text-align
 .phone .show .half h2{font-size:18px}.phone .pct{font-size:64px}
 @media(orientation:portrait){.split{flex-direction:column}.lobby{grid-template-columns:1fr;align-content:start}.lobby .qr{width:min(60vw,260px)}.mid{align-content:safe center}}
 @media(max-height:480px){.foot .chips{flex-wrap:nowrap}.foot .chips li{flex:none}.foot button{min-height:44px;padding-block:6px;font-size:16px}.half .fruit,.lobby h1+p{display:none}.half{padding-block:8px;gap:6px}.pct{font-size:56px}.bar{padding-block:4px}.verdict{padding-block:5px}.verdict h2{font-size:19px}.go{min-height:48px}.mid{align-content:safe center}}
+/* upright screens, the main screen on a phone included */
+@media(orientation:portrait){
+.split:not(.show) .half{padding-bottom:clamp(44px,7vw,70px)}.split:not(.show) .half+.half{padding-bottom:20px;padding-top:clamp(44px,7vw,70px)}
+.half .fruit,.phone .half .fruit{height:clamp(48px,11vh,150px)}.half h2{font-size:clamp(23px,6vw,48px)}.show .half h2{font-size:clamp(18px,4vw,30px)}.show .half{gap:8px}.show .half .fruit{height:clamp(40px,7vh,110px)}
+.foot .chips{flex-basis:100%}.foot .go{flex:1}}
+@media(max-width:560px){.wide{display:none}.bar{gap:4px 8px}.tv .foot button{padding-inline:12px;font-size:17px}.tm{font-size:26px}
+.lobby{gap:18px}.lobby .qr{width:min(58vw,30vh);justify-self:center;margin-inline:auto}.lobby h1{font-size:32px}}
+.half h2,.pct{flex:none}.show .chips{overflow:auto}
+@media(max-width:560px){.lobby h1+p,.tv .show .fruit{display:none}.foot{flex-wrap:nowrap}.foot:has(.chips){flex-wrap:wrap}.foot:has(select) .sp{display:none}.foot .go{flex:1}}
+@media(orientation:portrait) and (max-height:660px){.split:not(.show) .half{padding-bottom:36px;padding-top:8px;gap:6px}.split:not(.show) .half+.half{padding-top:36px;padding-bottom:8px}.tv .half .fruit{display:none}.phone .half .fruit{height:46px}.half h2,.phone .half h2{font-size:22px}}

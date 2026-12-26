@@ -31,7 +31,7 @@ const packet=()=>{const S=G.S,p={rev:G.rev,in:G.players.map(x=>x.id),gone:G.gone
  if(S&&S.ph!='end'){const r=round();Object.assign(p,{key:r.key,a:r.q.a,b:r.q.b,v:r.v});if(S.ph=='show')p.c=count(r.v)}
  if(S?.ph=='end')p.odd=odds();return p};
 const send=()=>net?.send(packet());
-const save=()=>{G.rev=Math.max((G.rev||0)+1,Date.now());ls('game',G);send();draw()};
+const save=()=>{G.rev=Math.max((G.rev||0)+1,Date.now());send();draw()};
 // Being outvoted counts as odd. A tie or a unanimous vote counts for nobody.
 const odds=()=>{const o={};G.S.votes.forEach(v=>{const [a,b]=count(v);if(!a||!b||a==b)return;for(const id in v)if(v[id]==(a<b?0:1))o[id]=(o[id]||0)+1});return o};
 const vote=(id,s)=>{const S=G.S;if(S?.ph!='vote'||s!==0&&s!==1)return false;const v=S.votes[S.i];if(v[id]===s)return false;v[id]=s;if(G.players.length>1&&G.players.every(p=>v[p.id]!=null))reveal();return true};
@@ -66,7 +66,7 @@ const A={
  invite(){const d=$('#invite');d.innerHTML=`${qr()}<p>Scan to join. You can jump in at any time.</p><form method="dialog"><button class="go">Close</button></form>`;d.showModal()},
  async share(_,b){const url=link();try{if(navigator.share)await navigator.share({title:'Would you rather',text:'Tap to join and vote',url});else{await navigator.clipboard.writeText(url);b.textContent='Link copied'}}catch(e){if(e.name!='AbortError')prompt('Copy this link',url)}},
  leave(_,b){if(Date.now()-sure>4000){sure=Date.now();b.textContent='Tap again';setTimeout(()=>{if(b.isConnected)b.textContent=ADMIN?'End game':'Leave'},4000);return}
-  const c=net;net=null;if(ADMIN){c?.send({rev:Date.now(),ended:1});ls('game',null);G=null;history.replaceState(null,'',location.pathname)}else{c?.send({id:myId,n:Date.now()+1,bye:1});quit()}
+  const c=net;net=null;if(ADMIN){c?.send({rev:Date.now(),ended:1});setTimeout(()=>c?.close(),800);return start()}else{c?.send({id:myId,n:Date.now()+1,bye:1});quit()}
   setTimeout(()=>c?.close(),800);draw()}};
 
 // ---------- main screen: what the TV shows ----------
@@ -91,7 +91,7 @@ end:()=>{const o=odds(),P=G.players,V=G.S.votes,played=P.map(p=>({p,n:V.filter(v
  if(pairs.length&&P.length>2){const x=top(pairs,x=>x.s/x.n)[0];cards.push(['Basically the same person',names([x.a.name,x.b.name]),`Agreed on ${x.s} out of ${x.n}.`])}
  return `<section class="mid"><h1>What we learned tonight</h1>${cards.length?`<div class="awards">${cards.map(c=>`<div><p>${c[0]}</p><h2>${E(c[1])}</h2><p>${c[2]}</p></div>`).join('')}</div>`:'<p>You all agreed on everything, which is the most disturbing result possible.</p>'}</section>`}};
 const opt=(id,label,l,val)=>`<label for="${id}">${label}<select id="${id}">${l.map(([v,t])=>`<option value="${v}" ${v==val?'selected':''}>${t}</option>`).join('')}</select></label>`;
-const foot=()=>{const S=G.S;if(!S)return `<div class="bar foot"><b>${ALL.length} questions</b>${opt('secs','Time to vote',[[20,'20 seconds'],[40,'40 seconds'],[0,'No limit']],G.secs)}<span class="sp"></span><button class="go" data-a="begin" ${G.players.length<2?'disabled':''}>${G.players.length<2?'Need at least 2 people':'Start'}</button></div>`;
+const foot=()=>{const S=G.S;if(!S)return `<div class="bar foot"><b class="wide">${ALL.length} questions</b>${opt('secs','Time to vote',[[20,'20 seconds'],[40,'40 seconds'],[0,'No limit']],G.secs)}<span class="sp"></span><button class="go" data-a="begin" ${G.players.length<2?'disabled':''}>${G.players.length<2?'Need at least 2 people':'Start'}</button></div>`;
  if(S.ph=='end')return '<div class="bar foot"><span class="sp"></span><button class="go" data-a="again">Play again</button></div>';
  if(S.ph=='show')return `<div><div class="verdict" role="status"><h2>${E(verdict())}</h2></div><div class="bar foot"><span class="sp"></span><button class="go" data-a="next">${S.i+1<S.q.length?'Next question':'See the awards'}</button></div></div>`;
  const v=round().v,w=G.players.filter(p=>v[p.id]==null).length;
@@ -105,7 +105,7 @@ const hashCode=()=>location.hash.slice(1).toUpperCase().replace(/[^A-Z]/g,'').sl
 const quit=()=>{me=got=null;ss('me',null)};
 const tell=()=>net?.send({id:myId,dev,n:n=Math.max(n+1,Date.now()),name:me.name,key:mine?.key,v:mine?.v});
 const receive=m=>{if(!me||typeof m?.rev!='number'||m.rev<(got?.rev||0))return;heard=Date.now();
- if(m.ended||m.gone.includes(myId)){net?.close();net=null;note=m.ended?'That game has finished.':'You’ve left this game. Type your name to join again.';quit();return draw()}
+ if(m.ended||m.gone.includes(myId)){net?.close();net=null;note=m.ended?'That game has finished. Scan the code on the TV to join the next one.':'You’ve left this game. Type your name to join again.';if(m.ended)history.replaceState(null,'',location.pathname);quit();return draw()}
  const f=m.rev!=got?.rev;got=m;if(f)draw();status()};
 const phone=()=>{if(!got||!got.full&&!got.in.includes(myId))return '<section class="mid"><h1>Joining…</h1></section>';
  if(!got.in.includes(myId))return '<section class="mid"><h1>It’s full</h1><p>Forty people have already joined. You’ll get in if someone leaves.</p></section>';
@@ -117,12 +117,10 @@ const phone=()=>{if(!got||!got.full&&!got.in.includes(myId))return '<section cla
  return `<section class="split show">${T.map((x,s)=>`<div class="half ${got.c[s]<got.c[1-s]?'lose':''}"><div class="pct">${p[s]}%</div><h2>${E(x)}</h2><span class="tag">${v===s?(k?`You and ${k} ${k==1?'other':'others'}`:'Just you, then'):''}</span></div>`).join('')}</section>`};
 
 // ---------- drawing ----------
-const home=()=>`<div class="home"><div class="poster"><div>${FRUIT[0]}</div><div>${FRUIT[1]}</div><span class="or">or</span></div><section class="pick"><h1>Would you rather</h1>${ADMIN
- ?'<p>Share this screen to the TV and run the game from here.</p><button class="go" id="host">Open the main screen</button>'
- :`<form id="join">${hashCode().length==5?'':'<label for="code">Game code<input id="code" class="code" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>'}<label for="name">Your name<input id="name" maxlength="16" autocomplete="off" value="${E(ls('name')||'')}"></label><p class="err" id="err" role="alert">${E(note)}</p><button class="go">Let me vote</button></form>`}</section></div>`;
-const draw=()=>{if(ADMIN?!G:!me){app.innerHTML=home();return}
+const home=()=>`<div class="home"><div class="poster"><div>${FRUIT[0]}</div><div>${FRUIT[1]}</div><span class="or">or</span></div><section class="pick"><h1>Would you rather</h1>${`<form id="join">${hashCode().length==5?'':'<label for="code">Game code<input id="code" class="code" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>'}<label for="name">Your name<input id="name" maxlength="16" autocomplete="off" value="${E(ls('name')||'')}"></label><p class="err" id="err" role="alert">${E(note)}</p><button class="go">Let me vote</button></form>`}</section></div>`;
+const draw=()=>{if(ADMIN?!G:!me){if(!ADMIN)app.innerHTML=home();return}
  const S=G?.S,a=document.activeElement,key=a?.id?'#'+a.id:a?.dataset?.a&&`[data-a="${a.dataset.a}"]${a.dataset.i!=null?`[data-i="${a.dataset.i}"]`:''}`,typed=$('#selfname')?.value;
- app.innerHTML=`<div class="play ${ADMIN?'tv':'phone'}"><div><p class="warn" id="net" role="status" hidden></p><div class="bar"><b>${ADMIN&&S&&S.ph!='end'?`Question ${S.i+1} of ${S.q.length}: would you rather…`:'Would you rather…'}</b><span class="sp"></span>${ADMIN&&S?.ph=='vote'&&S.end?'<span class="tm" id="t"></span>':''}${ADMIN&&S?'<button class="tiny" data-a="invite">Invite</button>':''}<button class="tiny" data-a="leave">${ADMIN?'End game':'Leave'}</button></div></div>${ADMIN?TV[S?S.ph:'lobby']():phone()}${ADMIN?foot():'<div></div>'}</div>`;
+ app.innerHTML=`<div class="play ${ADMIN?'tv':'phone'}"><div><p class="warn" id="net" role="status" hidden></p><div class="bar"><b>${ADMIN&&S&&S.ph!='end'?`Question ${S.i+1} of ${S.q.length}<span class="wide">: would you rather…</span>`:'Would you rather…'}</b><span class="sp"></span>${ADMIN&&S?.ph=='vote'&&S.end?'<span class="tm" id="t"></span>':''}${ADMIN&&S?'<button class="tiny" data-a="invite">Invite</button>':''}<button class="tiny" data-a="leave">${ADMIN?'End game':'Leave'}</button></div></div>${ADMIN?TV[S?S.ph:'lobby']():phone()}${ADMIN?foot():'<div></div>'}</div>`;
  if(typed&&$('#selfname'))$('#selfname').value=typed;if(key)$(key)?.focus({preventScroll:true});
  if(fresh&&ADMIN){fresh=false;if(!matchMedia('(prefers-reduced-motion:reduce)').matches)document.querySelectorAll('.show .half').forEach(h=>h.animate([{flexGrow:1},{flexGrow:h.style.flexGrow}],{duration:900,easing:'cubic-bezier(.3,1.5,.5,1)'}))}
  tick();status()};
@@ -131,13 +129,15 @@ const tick=()=>{const S=G?.S;if(S?.ph!='vote'||!S.end)return;const l=Math.max(0,
 setInterval(tick,250);
 
 // ---------- connection ----------
+const start=()=>{const o=ls('opts')||{};code=newId(5);G={rev:0,gid:'',players:[],gone:[],seen:{},last:{},S:null,pack:'all',secs:o.secs??40};ls('code',code);ls('boss',BOOT);scrollTo(0,0);open()};
+// Tell any phones still sitting in the last game that it's over.
+const goodbye=async c=>{let x;const bye=()=>x?.send({rev:Date.now(),ended:1});try{x=await connect(c,true,bye,bye);bye();setTimeout(()=>x.close(),15000)}catch{}};
 const open=async()=>{heard=Date.now();history.replaceState(null,'','#'+code);draw();awake();const c=code;
  try{const x=await connect(c,ADMIN,m=>ADMIN?fromPlayer(m):receive(m),k=>{online=k;if(k&&net)ADMIN?G&&send():me&&tell();status()});if(c!=code||(ADMIN?!G:!me))return x.close();net=x;if(online)ADMIN?send():tell()}
  catch{app.innerHTML='<section class="pick"><h1>This page needs a secure link</h1><p>Open it from its https:// address.</p></section>'}};
 let live='';setInterval(()=>{if(!net)return;if(ADMIN){const l=G.players.map(p=>on(p.id)).join();if(l!=live){live=l;draw()}send()}else{tell();if(Date.now()-Math.max(heard,dialled)>9000){dialled=Date.now();net.wake(true)}}status()},3000);
 
-document.addEventListener('click',e=>{if(e.target.id=='host'){const o=ls('opts')||{};code=newId(5);G={rev:0,gid:'',players:[],gone:[],seen:{},last:{},S:null,pack:'all',secs:o.secs??40};ls('code',code);ls('boss',BOOT);ls('game',G);beep(523);return open()}
- const b=e.target.closest('[data-a]');if(b&&!b.disabled)A[b.dataset.a](b.dataset.i,b)});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b&&!b.disabled)A[b.dataset.a](b.dataset.i,b)});
 document.addEventListener('change',e=>{const k=e.target.id;if(k=='secs'){G.secs=+e.target.value;ls('opts',{secs:G.secs});save()}});
 document.addEventListener('submit',e=>{if(e.target.method=='dialog')return;e.preventDefault();
  if(e.target.id=='self'){const name=$('#selfname').value.trim();if(!name)return $('#selfname').focus();$('#selfname').value='';let nm=name,i=2;while(G.players.some(p=>p.name.toLowerCase()==nm.toLowerCase()))nm=name+' '+i++;G.players.push({id:HOST,name:nm});return save()}
@@ -149,7 +149,7 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState=='
 // Only one main screen at a time: the newest tab takes over.
 addEventListener('storage',e=>{if(ADMIN&&e.key=='wyr-boss'&&G&&ls('boss')>BOOT){net?.close();net=G=null;app.innerHTML='<section class="pick"><h1>The game is open in another tab</h1><p>You can close this one.</p></section>'}});
 
-// Refreshing picks up where this device left off.
-if(ADMIN){G=ls('game');code=ls('code');if(G)G.pack='all';if(G&&code){ls('boss',BOOT);open()}else{G=null;draw()}}
+// The main screen always opens on a new joining screen. A voter who refreshes stays in.
+if(ADMIN){const old=ls('code');start();if(old)goodbye(old)}
 else if(me&&me.code==hashCode()){code=me.code;open()}else{me=null;draw()}
 }
