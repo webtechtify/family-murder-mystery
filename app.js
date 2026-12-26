@@ -117,7 +117,7 @@ const player=()=>{const c=got?.c?.[myId];
  if(c&&got.over)return '<h1>The secret is out</h1><p class="tx">Look at the TV. If you play again, your new role will appear here.</p>';
  if(c&&tab=='sus'&&got.sus)return suspects(c);
  if(c&&got.v&&tab=='main')return ballotHTML(c);
- if(c)return show&&got.sus?(c.imp?killer(c):innocent(c))+'<button class="go" data-a="show">Hide my role</button>':`<h1>${E(me.name)}, your secret role is ready</h1><p class="tx">${local()?'This phone also runs the main screen. Stop sharing it to the TV before you look.':'Make sure nobody can see your phone.'}</p><button class="go" data-a="show">Show my role</button>`;
+ if(c)return show&&got.sus?(c.imp?killer(c):innocent(c))+'<button class="go" data-a="show">Hide my role</button>':`<h1>${E(me.name)}, your secret role is ready</h1><p class="tx">${local()?'This phone also runs the main screen. Stop sharing it to the TV before you look.':'Make sure nobody can see your phone.'}</p><button class="go" data-a="show">Show my role</button>${got.sus?'<button data-a="tab" data-i="sus">See the suspects</button>':''}`;
  if(got.on)return '<h1>A game is already going</h1><p class="tx">You can join when the next one starts.</p>';
  if(local()&&!got.in.includes(myId))return '<h1>Nearly there</h1><p class="tx">Go back to the main screen on this phone and you’ll be added. Then come back here for your role.</p>';
  if(got.in.includes(myId))return `<div class="big">${mask(me.m)}</div><h1>You’re in, ${E(me.name)}</h1><p class="tx">Your secret role will appear here when the game starts.</p>`;

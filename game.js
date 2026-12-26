@@ -31,13 +31,15 @@ const ASK=['why is there trifle in your left pocket?','who were you whispering t
 // rules d out. The clues clear everybody else, and a third player's phone holds the one fact that clears d.
 const cap=s=>s[0].toUpperCase()+s.slice(1),the=s=>s.replace(/^an? /,'the '),place=s=>s.replace(/^\w+ /,'');
 const make=(P,ci)=>{const n=P.length,C=CASES[ci],rm=shuf(C.r).slice(0,n),it=shuf(C.o).slice(0,n),[K,d,...rest]=shuf([...P.keys()]),wit=shuf(C.w);let wi=0;const W=()=>wit[wi++%wit.length];
- const [t1,t2,t3]=shuf([0,1,2]),T=P.map(()=>[R(2),R(2),R(2)]);T[d][t1]=T[K][t1];T[d][t2]=T[K][t2];
+ const [t1,t2,t3]=shuf([0,1,2]),T=P.map(()=>[R(2),R(2),R(2)]);T[d][t1]=T[K][t1];T[d][t2]=T[K][t2];T[d][t3]=1-T[K][t3];
  // "hard" players share the killer's traits, so they can only be cleared by where they were or what they had
  const hard=rest.slice(0,Math.min(2,rest.length)),easy=rest.slice(2);for(const s of hard){T[s][t1]=T[K][t1];T[s][t2]=T[K][t2]}
+ // ...except the last one, who differs in one trait, so the suspects never all look the same
+ const odd1=hard.at(-1);T[odd1][R(2)?t1:t2]^=1;
  for(const s of easy)if(T[s][t1]==T[K][t1]&&T[s][t2]==T[K][t2])T[s][R(2)?t1:t2]^=1;
  const saw=s=>`${W()} saw ${P[s]} ${rm[s]} just before the scream.`,had=s=>`${W()} noticed ${P[s]} carrying ${it[s]}.`;
  const pool=[[TAGC[t1][T[K][t1]],[t1]],[TAGC[t2][T[K][t2]],[t2]]];
- hard.forEach((s,i)=>i?pool.push([`${W()} was guarding ${place(rm[s])}. The murderer was not ${rm[s]}.`,null,s],[saw(s),null,s]):pool.push([`Forensics say ${the(it[s])} is spotless. The murderer was not carrying it.`,null,s],[had(s),null,s]));
+ hard.forEach((s,i)=>pool.push(...(i?[[`${W()} was guarding ${place(rm[s])}. The murderer was not ${rm[s]}.`,null,s],[saw(s),null,s]]:[[`Forensics say ${the(it[s])} is spotless. The murderer was not carrying it.`,null,s],[had(s),null,s]]).slice(0,s==odd1?1:2)));
  const extra=shuf([()=>had(K),()=>had(d),()=>`${W()} is certain ${P[d]} never touched ${the(it[K])}.`,()=>`${W()} heard a clatter. Whoever was ${rm[K]} had ${it[K]}.`,()=>`${W()} swears ${P[K]} was never ${rm[d]}.`]);while(pool.length<8)pool.push([extra.pop()()]);
  const left=q=>P.map((_,s)=>s).filter(s=>s==K||s==d||!q.some(c=>c[1]&&T[s][c[1][0]]!=T[K][c[1][0]])&&q.filter(c=>c[2]===s).length<2).length;
  let q;for(let i=0;i<200;i++){q=shuf(pool);if(left(q.slice(0,7))>2&&left(q.slice(0,3))>Math.min(3,n-1))break}
