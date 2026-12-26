@@ -25,3 +25,14 @@ There are two links:
 There is no server to run. The master phone keeps the game, and devices talk through free public MQTT relays listed in `net.js`. Messages are encrypted with a key made from the game code. Names are stored only on players' own phones, not in this repository.
 
 Third-party code in `vendor/`: [MQTT.js](https://github.com/mqttjs/MQTT.js) (MIT) and [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (MIT).
+
+# Would you rather
+
+A rude voting game for adults, 2 to 40 people, in the `would-you-rather/` folder. It works the same way as the mystery.
+
+- **Main screen:** your page address with `would-you-rather/admin.html` on the end. Share it to the TV.
+- **Voters:** scan the QR code on the main screen, or tap the link you share.
+
+Everyone picks a side on their phone. When all the votes are in, or the time runs out, the TV shows the split and who picked what. The awards at the end name the weirdest person in the room.
+
+To add or change questions, edit `would-you-rather/questions.js`.
