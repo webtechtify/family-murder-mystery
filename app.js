@@ -4,6 +4,8 @@
 const $=s=>document.querySelector(s),app=$('#app'),E=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const ls=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem('fmo-'+k));v===null?localStorage.removeItem('fmo-'+k):localStorage.setItem('fmo-'+k,JSON.stringify(v))}catch{return null}};
 const LET='ABCDEFGHJKMNPQRSTUVWXYZ',newId=n=>[...crypto.getRandomValues(new Uint8Array(n))].map(b=>LET[b%LET.length]).join('');
+// Goes up with every update. A page that hears from a newer one reloads itself once.
+const VER=5,update=v=>{try{if(!(v>VER)||typing()||sessionStorage.getItem('fmo-up')==v)return;sessionStorage.setItem('fmo-up',v);const u=new URL(location.href);u.searchParams.set('v',v);location.replace(u)}catch{}};
 const MAX=14,MIN=3,ADMIN=document.body.dataset.role=='admin',ME=ADMIN?'admin':'me';
 let myId=ls('id');   // admin and player pages keep separate notes, so one phone can do both
 if(!myId){myId=newId(12);ls('id',myId)}
@@ -26,10 +28,10 @@ const ballot=()=>round()<0?null:{r:round(),must:must(),forced:G.S.force===round(
 const tally=()=>{const v=G.S.votes[round()],a=G.S.ids.map((_,s)=>v[s]);return {a,yes:a.filter(x=>x>=0).length,skip:a.filter(x=>x===-1).length,wait:a.filter(x=>x==null||must()&&x<0).length}};
 const cast=(s,x)=>{const r=round(),v=G.S.votes[r];if(r<0||!Number.isInteger(x)||x==s||x>=G.S.names.length||x<-1||x==-1&&must()||v[s]===x)return false;v[s]=x;const t=tally();if(!t.wait&&!must()&&t.yes>t.skip&&t.skip)G.S.force=r;return true};
 const cards=()=>G.S?Object.fromEntries(G.S.ids.map((id,s)=>{const k=G.S.z.card[s],o=ODD[G.S.odd[s]],imp=s==G.S.z.K;return [id,{imp,self:s,pick:G.S.votes[round()]?.[s]??null,room:k.room,item:k.item,s:k.s.replace(/^Lie you could tell: “(.*)”$/,'$1'),odd:o[0].replace('{r}',k.room),q:o[1],why:imp?'':o[2],lies:imp?o[3]:null}]})):{};
-const packet=()=>({rev:G.rev,gid:G.gid,in:G.players.map(p=>p.id),full:G.players.length>=MAX,on:!!G.S,over:!!G.S&&['who','score'].includes(G.S.st[G.S.i][0]),v:ballot(),sus:G.S&&G.S.i>0?{names:G.S.names,ms:G.S.ms,tags:G.S.z.T.map(t=>TAG.map((x,i)=>x[t[i]])),victim:CASES[G.S.c].v}:null,c:cards()});
+const packet=()=>({ver:VER,pl:{names:G.players.map(p=>p.name),ms:G.players.map(p=>p.m)},rev:G.rev,gid:G.gid,in:G.players.map(p=>p.id),full:G.players.length>=MAX,on:!!G.S,over:!!G.S&&['who','score'].includes(G.S.st[G.S.i][0]),v:ballot(),sus:G.S?{names:G.S.names,ms:G.S.ms,tags:G.S.z.T.map(t=>TAG.map((x,i)=>x[t[i]])),victim:CASES[G.S.c].v}:null,c:cards()});
 const send=()=>net?.send(packet());
 const save=()=>{G.rev=Math.max((G.rev||0)+1,Date.now());ls('game',G);send();draw()};
-const fromPlayer=m=>{if(!m||typeof m.id!='string'||m.n<=(G.last[m.id]||0))return;G.last[m.id]=m.n;const was=on(m.id);G.seen[m.id]=Date.now();let ch=!was;
+const fromPlayer=m=>{if(!m||typeof m.id!='string'||m.n<=(G.last[m.id]||0))return;if(!G.S)update(m.ver);G.last[m.id]=m.n;const was=on(m.id);G.seen[m.id]=Date.now();let ch=!was;
  if(!G.players.some(x=>x.id==m.id)&&!G.S&&!G.gone.includes(m.id)&&G.players.length<MAX){const base=String(m.name||'').trim().slice(0,16)||'Player';let nm=base,i=2;while(G.players.some(x=>x.name.toLowerCase()==nm.toLowerCase()))nm=base+' '+i++;
   let k=(m.m|0)%14;while(G.players.some(x=>x.m==k))k=(k+1)%14;G.players.push({id:m.id,name:nm,m:k});ch=true;beep(523,659)}
  const s=G.S?G.S.ids.indexOf(m.id):-1;if(s>=0&&m.read==G.gid&&!G.S.read[s])G.S.read[s]=ch=true;
@@ -44,12 +46,13 @@ const scores=()=>{const S=G.S,K=S.z.K,f=S.final??LAST,b=S.votes[f],c=caught();re
 let n=0;const local=()=>!ADMIN&&me&&ls('code')==me.code&&!!ls('game');   // the admin page is on this same phone
 const fromHere=()=>{const m=ls('here');if(m&&G){ls('here',null);fromPlayer(m)}};
 const readHere=()=>{const g=ls('game');if(!g)return;G=g;const p=packet();G=null;online=1;receive(p)};
-const tell=()=>{const m={id:myId,n:n=Math.max(n+1,Date.now()),name:me.name,m:me.m,read:readGid,act};if(local()){ls('here',m);readHere()}else net?.send(m)};
+const watching=()=>me?.role=='watch';   // looking at the suspects before joining
+const tell=()=>{if(watching()){if(local())readHere();return}const m={ver:VER,id:myId,n:n=Math.max(n+1,Date.now()),name:me.name,m:me.m,read:readGid,act};if(local()){ls('here',m);readHere()}else net?.send(m)};
 const typing=()=>document.activeElement?.tagName=='TEXTAREA';
-const receive=m=>{if(!m||typeof m.rev!='number')return;heard=Date.now();if(m.rev<rev)return status();const fresh=m.rev>rev,old=got,g=got?.gid;rev=m.rev;got=m;if(g!=m.gid||(old?.v?.r??-1)!=(m.v?.r??-1)||(old?.v?.forced)!=(m.v?.forced)){show=false;tab='main';document.activeElement?.blur?.()}
+const receive=m=>{if(!m||typeof m.rev!='number')return;heard=Date.now();update(m.ver);if(m.rev<rev)return status();const fresh=m.rev>rev,old=got,g=got?.gid;rev=m.rev;got=m;if(g!=m.gid||(old?.v?.r??-1)!=(m.v?.r??-1)||(old?.v?.forced)!=(m.v?.forced)){show=false;tab='main';document.activeElement?.blur?.()}
  if(lie.gid!=m.gid)lie={gid:m.gid,ex:0,ev:0,who:null,exOwn:'',evOwn:''};if(notes.gid!=m.gid)notes={gid:m.gid,m:{}};
  if(fresh&&!typing())draw();status()};
-const open=async()=>{ls(ME,me);rev=0;got=null;heard=Date.now();history.replaceState(null,'','#'+me.code);draw();awake();
+const open=async()=>{if(!watching())ls(ME,me);rev=0;got=null;heard=Date.now();history.replaceState(null,'','#'+me.code);draw();awake();
  if(local()){net={send(){},wake(){},close(){}};online=1;return tell()}
  try{net=await connect(me.code,isHost(),m=>isHost()?G&&fromPlayer(m):me&&receive(m),k=>{online=k;if(k&&me)isHost()?send():tell();status()})}catch{app.innerHTML='<section class="pick"><h1>This page needs a secure link</h1><p>Open it from the https:// address on GitHub.</p></section>'}};
 const leave=()=>{const h=isHost();net?.close();net=null;if(h){ls('game',null);G=null}me=got=null;ls(ME,null);say('');if(h)history.replaceState(null,'',location.pathname);draw()};
@@ -110,28 +113,37 @@ const killer=c=>`<div class="pap card"><h2>You are the killer</h2><p>Don’t tel
 <div class="build"><h2>1. Pick your excuse</h2>${opts('ex',c.lies,'exOwn','Your excuse')}<h2>2. Pick someone to blame</h2><div class="choice lies">${got.sus.names.map((p,i)=>i==c.self?'':`<button data-a="lie" data-i="who:${i}" class="${blame(c)==i?'on':''}" aria-pressed="${blame(c)==i}">${mask(got.sus.ms[i])}<span>${E(p)}</span></button>`).join('')}</div><h2>3. Pick your fake evidence</h2>${opts('ev',evidence(c,got.sus.names[blame(c)]),'evOwn','Your fake evidence')}</div>`;
 const innocent=c=>`<div class="pap card"><h2>You are innocent</h2><p>One of the others did it. Find them.</p><dl><dt>You were</dt><dd>${E(c.room)}</dd><dt>You had</dt><dd>${E(c.item)}</dd><dt>What happened there</dt><dd>${E(c.odd)}</dd><dt>The real reason</dt><dd>${E(c.why)}</dd><dt>Only you know</dt><dd>${E(c.s)}</dd></dl></div>`;
 // what everyone looked like that night, with private notes
-const MARK=['No notes','Suspicious','Cleared'],suspects=c=>`<h1>The suspects</h1><p class="tx">Tap someone to mark them. Only you can see your notes.</p><div class="list">${got.sus.names.map((p,i)=>{const k=notes.m[i]|0;return `<button data-a="mark" data-i="${i}" class="k${i==c.self?0:k}" ${i==c.self?'disabled':''}>${mask(got.sus.ms[i])}<span><b>${E(p)}${i==c.self?' (you)':''}</b>${got.sus.tags[i].map(t=>E(cap(t))).join('<br>')}</span><em>${i==c.self?'':MARK[k]}</em></button>`}).join('')}</div>`;
-const tabs=()=>{const c=got?.c?.[myId];if(!c||!got.sus||got.over)return '';return `<div class="tabs" role="tablist">${[...(got.v?[['main','Vote'],['role','My role']]:[['main','My role']]),['sus','Suspects']].map(([k,t])=>`<button role="tab" data-a="tab" data-i="${k}" aria-selected="${tab==k}">${t}</button>`).join('')}</div>`};
+const MARK=['No notes','Suspicious','Cleared'],suspects=c=>{const L=got?.sus||got?.pl;
+ if(!L)return `<h1>The suspects</h1><p class="tx">${got?'Ask whoever runs the main screen to refresh their page.':'Looking for the game…'}</p>`;
+ if(!got.sus)return `<h1>The suspects</h1><p class="tx">${L.names.length?'What they were wearing and drinking appears here when the mystery starts.':'Nobody has joined yet.'}</p><div class="list">${L.names.map((p,i)=>`<div class="who">${mask(L.ms[i])}<b>${E(p)}</b></div>`).join('')}</div>`;
+ return `<h1>The suspects</h1><p class="tx">Tap someone to mark them. Only you can see your notes.</p><div class="list">${got.sus.names.map((p,i)=>{const k=notes.m[i]|0;return `<button data-a="mark" data-i="${i}" class="k${i==c?.self?0:k}" ${i==c?.self?'disabled':''}>${mask(got.sus.ms[i])}<span><b>${E(p)}${i==c?.self?' (you)':''}</b>${got.sus.tags[i].map(t=>E(cap(t))).join('<br>')}</span><em>${i==c?.self?'':MARK[k]}</em></button>`}).join('')}</div>`};
+const tabs=()=>{if(watching())return '';const v=got?.c?.[myId]&&got.v;return `<div class="tabs" role="tablist">${[...(v?[['main','Vote'],['role','My role']]:[['main','My role']]),['sus','Suspects']].map(([k,t])=>`<button role="tab" data-a="tab" data-i="${k}" aria-selected="${tab==k}">${t}</button>`).join('')}</div>`};
+const SEE='<button data-a="tab" data-i="sus">See the suspects</button>';
+// if the main screen is on an older version it doesn't send the lie choices, so show the plain card
+const basic=c=>`<div class="pap card"><h2>You are the killer</h2><p>Don’t tell anyone. Your job is to lie.</p><dl><dt>You were</dt><dd>${E(c.room)}, with ${E(c.item)}</dd><dt>What happened there</dt><dd>${E(c.odd)}</dd><dt>Your excuse</dt><dd>Make one up, and blame someone else.</dd></dl></div>`;
 const player=()=>{const c=got?.c?.[myId];
+ if(watching())return suspects()+'<button class="go" data-a="join">Back to joining</button>';
+ if(tab=='sus')return suspects(c);
  if(!got)return '<h1>Joining…</h1>';
  if(c&&got.over)return '<h1>The secret is out</h1><p class="tx">Look at the TV. If you play again, your new role will appear here.</p>';
- if(c&&tab=='sus'&&got.sus)return suspects(c);
  if(c&&got.v&&tab=='main')return ballotHTML(c);
- if(c)return show&&got.sus?(c.imp?killer(c):innocent(c))+'<button class="go" data-a="show">Hide my role</button>':`<h1>${E(me.name)}, your secret role is ready</h1><p class="tx">${local()?'This phone also runs the main screen. Stop sharing it to the TV before you look.':'Make sure nobody can see your phone.'}</p><button class="go" data-a="show">Show my role</button>${got.sus?'<button data-a="tab" data-i="sus">See the suspects</button>':''}`;
+ if(c)return show?(c.imp?got.sus&&c.lies?killer(c):basic(c):innocent(c))+'<button class="go" data-a="show">Hide my role</button>':`<h1>${E(me.name)}, your secret role is ready</h1><p class="tx">${local()?'This phone also runs the main screen. Stop sharing it to the TV before you look.':'Make sure nobody can see your phone.'}</p><button class="go" data-a="show">Show my role</button>${SEE}`;
  if(got.on)return '<h1>A game is already going</h1><p class="tx">You can join when the next one starts.</p>';
  if(local()&&!got.in.includes(myId))return '<h1>Nearly there</h1><p class="tx">Go back to the main screen on this phone and you’ll be added. Then come back here for your role.</p>';
- if(got.in.includes(myId))return `<div class="big">${mask(me.m)}</div><h1>You’re in, ${E(me.name)}</h1><p class="tx">Your secret role will appear here when the game starts.</p>`;
+ if(got.in.includes(myId))return `<div class="big">${mask(me.m)}</div><h1>You’re in, ${E(me.name)}</h1><p class="tx">Your secret role will appear here when the game starts.</p>${SEE}`;
  return got.full?'<h1>This game is full</h1><p class="tx">Fourteen people have already joined.</p>':'<h1>Joining…</h1>'};
 
 // ---------- pages ----------
 const sky=`<div class="sky"><svg viewBox="0 0 1200 420" preserveAspectRatio="xMaxYMax meet" aria-hidden="true"><circle cx="1010" cy="92" r="58" fill="#f7e6d0"/><path d="M560 400V190h110v-70l60-60 60 60v50h170V90l50-55 50 55v310z" fill="#1b0b22"/><path d="M545 195l70-50 70 50zM780 175l90-55 95 55z" fill="#120617"/><path d="M835 400v-70q30-36 60 0v70z" fill="#4a2856"/>${[[590,220],[630,220],[590,290],[630,290],[715,140],[715,220],[715,300],[810,210],[860,210],[910,210],[990,120],[990,210],[990,300]].map(([x,y],i)=>`<path d="M${x} ${y+44}v-32q14-16 28 0v32z" fill="${i%4==1?'#4a2856':'#ffb46b'}"/>`).join('')}<path d="M0 392q300-22 600 0t600-4v32H0z" fill="#1b0b22"/></svg><h1>Family murder mystery</h1></div>`;
 const landing=()=>`<div class="home">${sky}<section class="pick">${ADMIN?`<form id="host"><h2>Admin screen</h2><p class="tx" style="font-size:19px">Share this screen to the TV and move the story along from here. It never shows who the killer is until the end, so you can play too.</p><button class="go">Open the main screen</button></form>`
- :`<form id="join">${hashCode_().length==5?'':'<label for="code">Game code<input id="code" class="code" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>'}<label for="name">Your name<input id="name" maxlength="16" autocomplete="off" value="${E(ls('name')||'')}"></label><fieldset class="animals"><legend>Pick your disguise</legend>${MASK.map((_,i)=>`<label><input type="radio" name="m" value="${i}" aria-label="Disguise ${i+1}" ${i==(ls('m')??0)?'checked':''}>${mask(i)}</label>`).join('')}</fieldset><p id="err" role="alert" style="margin:0"></p><button class="go">Get my secret role</button></form>`}</section></div>`;
-const draw=()=>{if(!me){app.innerHTML=landing();return}
+ :`<form id="join">${hashCode_().length==5?'':'<label for="code">Game code<input id="code" class="code" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>'}<label for="name">Your name<input id="name" maxlength="16" autocomplete="off" value="${E(ls('name')||'')}"></label><fieldset class="animals"><legend>Pick your disguise</legend>${MASK.map((_,i)=>`<label><input type="radio" name="m" value="${i}" aria-label="Disguise ${i+1}" ${i==(ls('m')??0)?'checked':''}>${mask(i)}</label>`).join('')}</fieldset><p id="err" role="alert" style="margin:0"></p><button class="go">Get my secret role</button><button type="button" data-a="peek">See the suspects</button></form>`}</section></div>`;
+let shown='';const draw=()=>{if(!me){shown='';app.innerHTML=landing();return}
  const h=isHost(),S=G?.S,[k,...a]=S?S.st[S.i]:['lobby'],f=document.activeElement?.dataset,key=f?.a&&`[data-a="${f.a}"]${f.i!=null?`[data-i="${f.i}"]`:''}`;
- app.innerHTML=`<div class="play ${h?'master':'phone'}"><div><p class="warn" id="net" role="status" hidden></p><div class="row top"><span>${h&&S?E(CASES[S.c].t):'Family murder mystery'}</span><span class="sp"></span>${h?`<button data-a="voice">${voice?'Stop reading aloud':'Read aloud'}</button><button data-a="full">Full screen</button>`:''}<button data-a="leave">${h?'End game':'Leave'}</button></div>${h?'':tabs()}</div><section class="st">${h?V[k](...a):player()}</section>${h?`<div class="row foot">${bar()}</div>`:'<div></div>'}</div>`;
+ const html=`<div class="play ${h?'master':'phone'}"><div><p class="warn" id="net" role="status" hidden></p><div class="row top"><span>${h&&S?E(CASES[S.c].t):'Family murder mystery'}</span><span class="sp"></span>${h?`<button data-a="voice">${voice?'Stop reading aloud':'Read aloud'}</button><button data-a="full">Full screen</button>`:''}${watching()?'':`<button data-a="leave">${h?'End game':'Leave'}</button>`}</div>${h?'':tabs()}</div><section class="st">${h?V[k](...a):player()}</section>${h?`<div class="row foot">${bar()}</div>`:'<div></div>'}</div>`;
+ if(html==shown&&$('.play'))return status();shown=html;app.innerHTML=html;
  const t=$('#t');if(t){const l=Math.ceil((S.end-Date.now())/1000);t.textContent=l>0?l:'Time!'}if(key)$(key)?.focus({preventScroll:true});status()};
-const A={begin,tab(i){tab=i;show=false;draw();scrollTo(0,0)},
+const A={begin,join(){net?.close();net=null;me=got=null;draw()},
+ peek(){const nm=$('#name').value.trim(),code=hashCode_().length==5?hashCode_():($('#code')?.value||'').toUpperCase().replace(/[^A-Z]/g,'');if(nm)ls('name',nm);ls('m',+(document.querySelector('[name=m]:checked')?.value||0));if(code.length!=5){$('#code').focus();return $('#err').textContent='Type the game code first.'}me={role:'watch',code};open()},tab(i){tab=i;show=false;draw();scrollTo(0,0)},
  lie(i){const [k,v]=i.split(':');lie[k]=+v;ls('lie',lie);draw()},mark(i){notes.m[i]=((notes.m[i]|0)+1)%3;ls('notes',notes);draw()},
  next(){const S=G.S,r=round();S.at=null;if(r>=0){const t=tally(),reveal=()=>{S.final=r;S.from=S.i;S.i=S.st.findIndex(x=>x[0]=='drum');enter()};
   if(must()||!t.wait&&t.yes>t.skip)return reveal();
@@ -145,7 +157,7 @@ const A={begin,tab(i){tab=i;show=false;draw();scrollTo(0,0)},
  show(){show=!show;if(show&&readGid!=got.gid){readGid=got.gid;ls('read',readGid);tell()}draw()},
  mine(){const a=document.createElement('a');a.href=link();a.target='_blank';a.rel='noopener';a.click()},
  async share(){const url=link();try{if(navigator.share)await navigator.share({title:'Family murder mystery',text:'Tap to get your secret role',url});else{await navigator.clipboard.writeText(url);$('#copied').textContent='Link copied'}}catch(e){if(e.name!='AbortError')$('#copied').textContent=url}},
- leave(_,b){if(Date.now()-sure<4000)return leave();sure=Date.now();b.textContent='Tap again'},voice(){voice=!voice;draw();say(speak())}};
+ leave(_,b){if(Date.now()-sure<4000)return leave();sure=Date.now();b.textContent='Tap again';shown=''},voice(){voice=!voice;draw();say(speak())}};
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b&&!b.disabled)A[b.dataset.a](b.dataset.i,b)});
 document.addEventListener('change',e=>{if(e.target.id=='case'){G.ci=+e.target.value;save()}});
 document.addEventListener('input',e=>{const k=e.target.id;if(k=='exOwn'||k=='evOwn'){lie[k]=e.target.value;ls('lie',lie);const c=got?.c?.[myId],b=$('#script');if(c&&b)b.innerHTML=script(c)}});
