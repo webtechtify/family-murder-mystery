@@ -51,7 +51,7 @@ const ask=()=>{const S=G.S;S.ph='vote';S.votes[S.i]={};S.end=Date.now()+SECS*100
 const A={
  begin(){G.gid=newId(6);G.S=null;G.S={q:ALL,i:0,votes:[{}],ph:'vote',end:0};ask()},
  reveal(){reveal();save()},
- next(){const S=G.S;if(S.i+1>=S.q.length){S.ph='end';beep(523,659,784,1047);return save()}S.i++;ask()},
+ next(){const S=G.S;if(S.i+1>=S.q.length){S.ph='end';S.endAt=Date.now();called='';return save()}S.i++;ask()},
  skip(){G.S.votes[G.S.i]={};A.next()},
  again(){G.S=null;save()},
  kick(id){G.gone.push(id);G.players=G.players.filter(p=>p.id!=id);G.S?.votes.forEach(v=>delete v[id]);allIn();save()},
@@ -69,6 +69,14 @@ const qr=()=>{const q=qrcode(0,'M');q.addData(link());q.make();return `<div clas
 const chip=(p,c='')=>`<li class="${c} ${on(p.id)?'':'off'}">${E(p.name)}</li>`;
 const verdict=()=>{const {q,v}=round(),R=G.players.filter(p=>v[p.id]===q.right),n=Object.keys(v).length;
  return !n?'Nobody answered. Hello?':!R.length?'Nobody got it. Shameful.':R.length==G.players.length&&n>1?'Everyone got it. Too easy.':R.length<4?`Only ${names(R.map(p=>p.name))} got it.`:`${R.length} of you got it.`};
+// The podium: people on the same score share a step. AT is when first, second and third appear, in milliseconds.
+const AT=[9500,5000,1500];
+const places=()=>{const o=points(),l=[...new Set(Object.values(o))].sort((a,b)=>b-a).slice(0,3);return l[0]?l.map(pts=>({pts,who:G.players.filter(p=>o[p.id]==pts)})):[]};
+let called='';
+const callOut=()=>{const e=$('#call');if(!e)return;const pl=places(),t=Date.now()-G.S.endAt,w=pl[0].who,
+ c=t>=AT[0]?`${w.length>3?w.length+' people':names(w.map(p=>p.name))} ${w.length>1?'win':'wins'}!`:t>=AT[1]+2000||!pl[1]?'And the winner is…':t>=AT[2]+2000||!pl[2]?(t>=AT[1]?'Second place':'In second place…'):t>=AT[2]?'Third place':'In third place…';
+ if(e.textContent!=c)e.textContent=c;
+ if(called!=c){called=c;if(t>=AT[0]){if(t<AT[0]+1500)beep(523,659,784,1047,784,1047)}else if(c.endsWith('place'))beep(392,523);else if(c.startsWith('And'))beep(...Array.from({length:18},(_,i)=>i%2?150:130));else beep(262,247)}};
 const board=(q,a,cell,extra='')=>`<section class="quiz ${extra?'told':''}"><div class="ask"><h2>${E(q)}</h2>${extra}</div><div class="opts">${a.map(cell).join('')}</div></section>`;
 const TV={
 lobby:()=>{const me=G.players.find(p=>p.id==HOST);return `<section class="mid"><div class="lobby"><div>${qr()}</div><div><h1>Scan to play</h1><p>You get one minute for each question. Tap your answer on your own phone. Once everyone’s in, the answer shows.</p>
@@ -77,11 +85,13 @@ lobby:()=>{const me=G.players.find(p=>p.id==HOST);return `<section class="mid"><
 ${me?'<p>You’ll answer by tapping this screen.</p>':'<form id="self" class="row"><input id="selfname" maxlength="16" placeholder="Your name" aria-label="Your name" autocomplete="off"><button>I’ll answer on this screen</button></form>'}</div></div></section>`},
 vote:()=>{const {q}=round(),me=G.players.some(p=>p.id==HOST),t=me?'button':'div';return board(q.q,q.a,(x,s)=>`<${t} class="opt" ${me?`data-a="pick" data-i="${s}"`:''}><h3>${E(x)}</h3></${t}>`)},
 show:()=>{const {q,v}=round();return board(q.q,q.a,(x,s)=>`<div class="opt ${s==q.right?'yes':'lose'}"><h3>${E(x)}${s==q.right?TICK:''}</h3><ul class="chips">${G.players.filter(p=>v[p.id]===s).map(p=>chip(p)).join('')}</ul></div>`,`<p>${E(q.why)}</p>`)},
-end:()=>{const o=points(),l=[...G.players].sort((a,b)=>o[b.id]-o[a.id]),m=l.length?o[l[0].id]:0,w=l.filter(p=>o[p.id]==m);
- return `<section class="mid"><h1>${!m?'Nobody scored a thing':w.length>4?`${w.length} people share first place`:`${E(names(w.map(p=>p.name)))} ${w.length>1?'win':'wins'}`}</h1><ol class="rank">${l.map(p=>`<li><span>${E(p.name)}</span><i style="width:${o[p.id]/ALL.length*100}%"></i><b>${o[p.id]}</b></li>`).join('')}</ol></section>`}};
+end:()=>{const o=points(),pl=places(),up=G.S.endAt-Date.now(),rest=G.players.filter(p=>!pl.some(x=>x.pts==o[p.id])).sort((a,b)=>o[b.id]-o[a.id]);
+ if(!pl.length)return '<section class="mid"><h1>Nobody scored a thing</h1><p>Not one right answer between you. Impressive, really.</p></section>';
+ const col=n=>{const x=pl[n];return x?`<div class="place p${n+1}" style="animation-delay:${up+AT[n]}ms"><h2>${x.who.slice(0,3).map(p=>`<span>${E(p.name)}</span>`).join('')}${x.who.length>3?`<span>and ${x.who.length-3} more</span>`:''}</h2><div class="step"><b>${['1st','2nd','3rd'][n]}</b><span>${x.pts} ${x.pts==1?'point':'points'}</span></div></div>`:'<div></div>'};
+ return `<section class="podium"><h1 id="call" role="status"></h1><div class="steps">${[1,0,2].map(col).join('')}</div><ul class="chips rest" style="animation-delay:${up+AT[0]+2500}ms">${rest.map(p=>`<li>${E(p.name)}: ${o[p.id]}</li>`).join('')}</ul><div class="confetti" aria-hidden="true">${Array.from({length:60},(_,i)=>`<i style="left:${i*37%100}%;animation-delay:${up+AT[0]+300+i*83%1700}ms;animation-duration:${2600+i*53%1600}ms"></i>`).join('')}</div></section>`}};
 const foot=()=>{const S=G.S;if(!S)return `<div class="bar foot"><b class="wide">${ALL.length} questions</b><b>1 minute each</b><span class="sp"></span><button class="go" data-a="begin" ${G.players.length<2?'disabled':''}>${G.players.length<2?'Need at least 2 people':'Start'}</button></div>`;
  if(S.ph=='end')return '<div class="bar foot"><span class="sp"></span><button class="go" data-a="again">Play again</button></div>';
- if(S.ph=='show')return `<div><div class="verdict" role="status"><h2>${E(verdict())}</h2></div><div class="bar foot"><span class="sp"></span><button class="go" data-a="next">${S.i+1<S.q.length?'Next question':'See the scores'}</button></div></div>`;
+ if(S.ph=='show')return `<div><div class="verdict" role="status"><h2>${E(verdict())}</h2></div><div class="bar foot"><span class="sp"></span><button class="go" data-a="next">${S.i+1<S.q.length?'Next question':'See who won'}</button></div></div>`;
  const v=round().v,w=G.players.filter(p=>v[p.id]==null).length;
  return `<div class="bar foot"><ul class="chips">${G.players.map(p=>chip(p,v[p.id]==null?'wait':'in')).join('')}</ul><span class="sp"></span><button data-a="skip">Skip</button><button class="go" data-a="reveal">Show the answer${w?` (${w} to go)`:''}</button></div>`};
 
@@ -113,7 +123,7 @@ const draw=()=>{if(ADMIN?!G:!me){if(!ADMIN)app.innerHTML=home();return}
  if(typed&&$('#selfname'))$('#selfname').value=typed;if(key)$(key)?.focus({preventScroll:true});
  tick();status()};
 const status=()=>{const e=$('#net');if(!e)return;const t=!online?'Connecting…':!ADMIN&&Date.now()-heard>10000?(got?'Can’t reach the main screen. Trying again…':'Looking for the game. If this doesn’t go away, scan the code on the TV again.'):'';e.textContent=t;e.hidden=!t};
-const tick=()=>{const S=G?.S;if((ADMIN?S:got)?.ph!='vote')return;const l=Math.max(0,Math.ceil(((ADMIN?S.end:due)-Date.now())/1000)),e=$('#t');if(e&&e.textContent!=l){e.textContent=l;if(ADMIN&&l&&l<=5)beep(500)}if(ADMIN&&!l)A.reveal()};
+const tick=()=>{const S=G?.S;if(S?.ph=='end')return callOut();if((ADMIN?S:got)?.ph!='vote')return;const l=Math.max(0,Math.ceil(((ADMIN?S.end:due)-Date.now())/1000)),e=$('#t');if(e&&e.textContent!=l){e.textContent=l;if(ADMIN&&l&&l<=5)beep(500)}if(ADMIN&&!l)A.reveal()};
 setInterval(tick,250);
 
 // ---------- connection ----------
