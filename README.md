@@ -36,3 +36,12 @@ A funny voting game for grown-ups, 2 to 40 people, in the `would-you-rather/` fo
 Everyone picks a side on their phone. When all the votes are in, or the time runs out, the TV shows the split and who picked what. The awards at the end name the weirdest person in the room.
 
 To add or change questions, edit `would-you-rather/questions.js`.
+
+# Brain teasers
+
+Trick questions with four answers and one minute each, in the `brain-teasers/` folder. It works the same way as the other two.
+
+- **Main screen:** your page address with `brain-teasers/admin.html` on the end. Share it to the TV.
+- **Players:** scan the QR code on the main screen, or tap the link you share.
+
+To add or change questions, edit `brain-teasers/questions.js`.
