@@ -31,8 +31,9 @@ const send=()=>net?.send(packet());
 const save=()=>{G.rev=Math.max((G.rev||0)+1,Date.now());send();draw()};
 // One point for each right answer.
 const points=()=>{const o={};for(const p of G.players)o[p.id]=G.S.votes.filter((v,i)=>v[p.id]===G.S.q[i].right).length;return o};
-// Everyone gets the whole minute, and can change their mind until it's up.
-const vote=(id,s)=>{const S=G.S;if(S?.ph!='vote'||![0,1,2,3].includes(s))return false;const v=S.votes[S.i];if(v[id]===s)return false;v[id]=s;return true};
+// The answer shows when the minute is up, or as soon as everyone has answered.
+const allIn=()=>{const S=G.S;if(S?.ph=='vote'&&G.players.length&&G.players.every(p=>S.votes[S.i][p.id]!=null))reveal()};
+const vote=(id,s)=>{const S=G.S;if(S?.ph!='vote'||![0,1,2,3].includes(s))return false;const v=S.votes[S.i];if(v[id]===s)return false;v[id]=s;allIn();return true};
 const reveal=()=>{const S=G.S;S.ph='show';beep(330,415,494,659)};
 const fromPlayer=m=>{if(!G||!m||!/^[A-Z]{12}$/.test(m.id)||!(m.n>(G.last[m.id]||0)))return;G.last[m.id]=m.n;
  if(m.bye){if(G.players.some(p=>p.id==m.id))A.kick(m.id);return}
@@ -53,7 +54,7 @@ const A={
  next(){const S=G.S;if(S.i+1>=S.q.length){S.ph='end';beep(523,659,784,1047);return save()}S.i++;ask()},
  skip(){G.S.votes[G.S.i]={};A.next()},
  again(){G.S=null;save()},
- kick(id){G.gone.push(id);G.players=G.players.filter(p=>p.id!=id);G.S?.votes.forEach(v=>delete v[id]);save()},
+ kick(id){G.gone.push(id);G.players=G.players.filter(p=>p.id!=id);G.S?.votes.forEach(v=>delete v[id]);allIn();save()},
  pick(s){if(ADMIN){if(vote(HOST,+s)){beep(440);save()}return}
   if(got?.ph!='vote')return;mine={key:got.key,v:+s};ss('mine',mine);try{navigator.vibrate?.(30)}catch{}tell();draw()},
  invite(){const d=$('#invite');d.innerHTML=`${qr()}<p>Scan to join. You can jump in at any time.</p><form method="dialog"><button class="go">Close</button></form>`;d.showModal()},
@@ -70,7 +71,7 @@ const verdict=()=>{const {q,v}=round(),R=G.players.filter(p=>v[p.id]===q.right),
  return !n?'Nobody answered. Hello?':!R.length?'Nobody got it. Shameful.':R.length==G.players.length&&n>1?'Everyone got it. Too easy.':R.length<4?`Only ${names(R.map(p=>p.name))} got it.`:`${R.length} of you got it.`};
 const board=(q,a,cell,extra='')=>`<section class="quiz ${extra?'told':''}"><div class="ask"><h2>${E(q)}</h2>${extra}</div><div class="opts">${a.map(cell).join('')}</div></section>`;
 const TV={
-lobby:()=>{const me=G.players.find(p=>p.id==HOST);return `<section class="mid"><div class="lobby"><div>${qr()}</div><div><h1>Scan to play</h1><p>You get one minute for each question. Tap your answer on your own phone, and change your mind as often as you like until time’s up.</p>
+lobby:()=>{const me=G.players.find(p=>p.id==HOST);return `<section class="mid"><div class="lobby"><div>${qr()}</div><div><h1>Scan to play</h1><p>You get one minute for each question. Tap your answer on your own phone. Once everyone’s in, the answer shows.</p>
 <ul class="chips">${G.players.map(p=>`<li class="${on(p.id)?'':'off'}">${E(p.name)}<button class="tiny" data-a="kick" data-i="${E(p.id)}" aria-label="Remove ${E(p.name)}">Remove</button></li>`).join('')||'<li>Nobody’s in yet</li>'}</ul>
 <div class="row"><button data-a="share">Share the link</button><span>Code ${E(code)}</span></div>
 ${me?'<p>You’ll answer by tapping this screen.</p>':'<form id="self" class="row"><input id="selfname" maxlength="16" placeholder="Your name" aria-label="Your name" autocomplete="off"><button>I’ll answer on this screen</button></form>'}</div></div></section>`},
